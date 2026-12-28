@@ -1,0 +1,55 @@
+# KG Tracker — aplicație Android + widget interactiv
+
+Widget de home screen (Jetpack Glance) cu datele de sănătate ale lui Sorin din
+Supabase: kg + trend, kcal pe mese, proteine, somn, activitate pe ultimele 7 zile.
+Spre deosebire de widgetul Muse (o poză neinteractivă), aici butoanele chiar
+funcționează: `‹` / `›` schimbă ziua, `↻` reîmprospătează imediat, `✳` deschide Claude.
+
+## Cum funcționează
+
+```
+Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dashboard → aplicația → widget
+```
+
+- Aplicația cheamă `POST /rest/v1/rpc/widget_dashboard` cu `{p_cod, p_data}`.
+- Refresh automat la ~30 de minute (WorkManager), plus manual din widget.
+- Ultimul răspuns bun e ținut în cache; dacă rețeaua pică, widgetul arată
+  datele vechi marcate „date vechi”. Cache-ul din altă zi nu e arătat ca azi.
+- Design: grid compact, 3 culori cu sens — portocaliu primar, verde = în limită,
+  roșu = peste limită (proteinele sub 200 g sunt portocalii, niciodată roșii,
+  pentru că 200 g e un minim). Teme light + dark.
+
+## Securitate
+
+- Cheia publishable și codul RPC se introduc în aplicație și rămân **doar pe
+  telefon**, în `EncryptedSharedPreferences`. Nu sunt în cod, nu sunt în git.
+- Cheia secretă (`sb_secret_…` / `service_role`) e respinsă explicit.
+- În Supabase: RLS pornit, fără politici anon; RPC-ul e read-only,
+  `security definer`, protejat cu un cod al cărui hash sha256 e singurul stocat.
+  Cod greșit → răspuns `null` → mesaj clar în aplicație.
+- Singura permisiune Android: `INTERNET`.
+
+## Build
+
+Necesită JDK 17 și Android SDK (platform 34, build-tools 34).
+
+```bash
+export JAVA_HOME=<jdk17>
+export ANDROID_HOME=<android-sdk>
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+APK-ul iese în `app/build/outputs/apk/debug/app-debug.apk`.
+Semnarea folosește un keystore local persistent (`debug.keystore`, în afara
+git-ului), ca versiunile noi să se instaleze peste cele vechi.
+
+## Instalare pe telefon
+
+1. Copiază `KG-Tracker.apk` pe telefon și deschide-l (permite instalarea din
+   fișiere/Muse când cere Android).
+2. Deschide aplicația, introdu cheia publishable + codul RPC, apasă
+   „Salvează și testează” — trebuie să vezi kg/kcal de azi.
+3. „Adaugă widgetul” sau ține apăsat pe home screen → Widgeturi → KG Tracker.
+   Mărește-l cât vrei; e gândit pentru widget înalt.
+4. Opțional: pune linkul conversației tale Claude în aplicație, ca butonul
+   `✳` să deschidă direct conversația de tracking.

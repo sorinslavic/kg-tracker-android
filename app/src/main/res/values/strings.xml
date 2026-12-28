@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">KG Tracker</string>
+    <string name="widget_description">kg, kcal, proteine, somn și activitate din Supabase</string>
+</resources>
