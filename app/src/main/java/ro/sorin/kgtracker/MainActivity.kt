@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
 import ro.sorin.kgtracker.data.Api
 import ro.sorin.kgtracker.data.FetchResult
 import ro.sorin.kgtracker.data.Prefs
+import ro.sorin.kgtracker.data.Update
 import ro.sorin.kgtracker.data.fmtInt
 import ro.sorin.kgtracker.data.fmtKg
 import ro.sorin.kgtracker.widget.KgWidgetReceiver
@@ -82,6 +84,43 @@ private fun SettingsScreen() {
     }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var updateRelease by remember { mutableStateOf<Update.Release?>(null) }
+    var updateNote by remember { mutableStateOf<String?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
+
+    fun runUpdateCheck(manual: Boolean) {
+        if (updateBusy) return
+        updateBusy = true
+        if (manual) updateNote = "Se verifică…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { Update.check(context) }
+            updateBusy = false
+            when (result) {
+                is Update.CheckResult.Newer -> {
+                    updateRelease = result.release
+                    updateNote = null
+                }
+                Update.CheckResult.UpToDate -> {
+                    updateRelease = null
+                    if (manual) updateNote =
+                        "Ești la zi (v${Update.installedVersion(context)})."
+                }
+                Update.CheckResult.NoRelease -> {
+                    updateRelease = null
+                    if (manual) updateNote =
+                        "Nicio versiune publică pe GitHub încă."
+                }
+                is Update.CheckResult.Failed -> {
+                    if (manual) updateNote = result.messageRo
+                }
+            }
+        }
+    }
+
+    // Automatic check on open, throttled to once per 6h; silent unless newer.
+    LaunchedEffect(Unit) {
+        if (Update.autoCheckDue(context)) runUpdateCheck(manual = false)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -211,6 +250,70 @@ private fun SettingsScreen() {
                         }
                     },
                 ) { Text("Adaugă widgetul") }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        ) {
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Actualizări", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(
+                    "Versiunea instalată: v${Update.installedVersion(context)}. " +
+                        "Verific automat la deschidere (cel mult o dată la 6 ore) " +
+                        "dacă a apărut o versiune nouă pe GitHub.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                updateRelease?.let { release ->
+                    Button(
+                        enabled = !updateBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = Orange),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        onClick = {
+                            if (!Update.canInstall(context)) {
+                                updateNote = "Permite instalarea din KG Tracker, " +
+                                    "apoi apasă din nou butonul."
+                                context.startActivity(Update.installPermissionIntent(context))
+                            } else {
+                                updateBusy = true
+                                updateNote = "Se descarcă v${release.version}…"
+                                scope.launch {
+                                    val intent = runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            Update.downloadAndInstallIntent(context, release)
+                                        }
+                                    }
+                                    updateBusy = false
+                                    intent.onSuccess {
+                                        updateNote = "Confirmă instalarea — " +
+                                            "datele și widgetul rămân."
+                                        context.startActivity(it)
+                                    }.onFailure {
+                                        updateNote = "Descărcare eșuată: ${it.message}"
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            "Versiune nouă v${release.version} — Descarcă și instalează",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    enabled = !updateBusy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    onClick = { runUpdateCheck(manual = true) },
+                ) { Text("Verifică update") }
+                updateNote?.let {
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))

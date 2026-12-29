@@ -10,6 +10,7 @@ import ro.sorin.kgtracker.data.fmtGeneratLa
 import ro.sorin.kgtracker.data.fmtInt
 import ro.sorin.kgtracker.data.fmtKg
 import ro.sorin.kgtracker.data.fmtSleep
+import ro.sorin.kgtracker.data.Update
 import ro.sorin.kgtracker.data.parseDashboard
 import ro.sorin.kgtracker.data.sleepToMinutes
 
@@ -63,5 +64,23 @@ class DataTest {
         assertEquals(2, icons.size)
         assertTrue(deduplicatedIcons(listOf("inot")).size == 1)
         assertTrue(deduplicatedIcons(emptyList()).isEmpty())
+    }
+
+    @Test fun versionComparison() {
+        assertTrue(Update.compareVersions("1.1", "1.0") > 0)
+        assertTrue(Update.compareVersions("v1.10", "1.9") > 0)
+        assertTrue(Update.compareVersions("1.0", "1.0.0") == 0)
+        assertTrue(Update.compareVersions("1.0", "1.1") < 0)
+    }
+
+    @Test fun releaseParsing() {
+        val json = """{"tag_name":"v1.1","assets":[
+          {"name":"notes.txt","browser_download_url":"https://example.com/n.txt"},
+          {"name":"KG-Tracker.apk","browser_download_url":"https://example.com/KG-Tracker.apk"}]}"""
+        val release = Update.parseRelease(json)!!
+        assertEquals("1.1", release.version)
+        assertEquals("KG-Tracker.apk", release.apkName)
+        assertNull(Update.parseRelease("""{"tag_name":"v1.1","assets":[]}"""))
+        assertNull(Update.parseRelease("not json"))
     }
 }

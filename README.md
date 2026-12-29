@@ -17,7 +17,15 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dashboard → ap
   datele vechi marcate „date vechi”. Cache-ul din altă zi nu e arătat ca azi.
 - Design: grid compact, 3 culori cu sens — portocaliu primar, verde = în limită,
   roșu = peste limită (proteinele sub 200 g sunt portocalii, niciodată roșii,
-  pentru că 200 g e un minim). Teme light + dark.
+  pentru că 200 g e un minim). Teme light + dark. Cardurile se întind elastic
+  și tipografia crește cu înălțimea widgetului, fără goluri moarte (v1.1).
+- Update din aplicație (v1.1): verifică GitHub Releases
+  (`sorinslavic/kg-tracker-android`) la deschidere, cel mult o dată la 6 ore,
+  plus buton manual „Verifică update”. Dacă există o versiune mai nouă cu APK
+  atașat, o descarcă și pornește instalatorul (confirmarea rămâne la utilizator).
+  Fără token în aplicație: funcționează neautentificat doar cât timp
+  repo-ul/release-ul e public; cu repo privat API-ul răspunde 404 și
+  verificarea arată discret „nicio versiune publică încă”.
 
 ## Securitate
 
@@ -27,7 +35,8 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dashboard → ap
 - În Supabase: RLS pornit, fără politici anon; RPC-ul e read-only,
   `security definer`, protejat cu un cod al cărui hash sha256 e singurul stocat.
   Cod greșit → răspuns `null` → mesaj clar în aplicație.
-- Singura permisiune Android: `INTERNET`.
+- Permisiuni Android: `INTERNET` + `REQUEST_INSTALL_PACKAGES` (doar pentru
+  instalarea update-ului descărcat, cu confirmarea utilizatorului).
 
 ## Build
 
