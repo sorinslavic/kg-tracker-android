@@ -1,9 +1,18 @@
 # KG Tracker — aplicație Android + widget interactiv
 
-Widget de home screen (Jetpack Glance) cu datele de sănătate ale lui Sorin din
-Supabase: kg + trend, kcal pe mese, proteine, somn, activitate pe ultimele 7 zile.
-Spre deosebire de widgetul Muse (o poză neinteractivă), aici butoanele chiar
-funcționează: `‹` / `›` schimbă ziua, `↻` reîmprospătează imediat, `✳` deschide Claude.
+Widget de home screen cu datele de sănătate ale lui Sorin din Supabase:
+kg + trend, kcal pe mese, proteine, somn, activitate pe ultimele 7 zile.
+Butoanele chiar funcționează: `‹` / `›` schimbă ziua, `↻` reîmprospătează
+imediat, `✳` deschide Claude.
+
+**v2.0 — layout din HTML găzduit.** Designul widgetului e o pagină HTML
+(`docs/index.html`, servită de GitHub Pages la
+<https://sorinslavic.github.io/kg-tracker-android/>). Aplicația o descarcă,
+îi injectează datele și o randează ca imagine în widget, cu zone invizibile
+de tap pentru butoane. **O schimbare de layout = editezi `docs/index.html`,
+push, gata** — widgetul o ia singur la următorul refresh, fără APK nou,
+fără reinstalare, fără permisiuni. APK nou trebuie doar pentru
+funcționalitate nouă, nu pentru design.
 
 ## Cum funcționează
 
@@ -15,10 +24,19 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dashboard → ap
 - Refresh automat la ~30 de minute (WorkManager), plus manual din widget.
 - Ultimul răspuns bun e ținut în cache; dacă rețeaua pică, widgetul arată
   datele vechi marcate „date vechi”. Cache-ul din altă zi nu e arătat ca azi.
-- Design: grid compact, 3 culori cu sens — portocaliu primar, verde = în limită,
-  roșu = peste limită (proteinele sub 200 g sunt portocalii, niciodată roșii,
-  pentru că 200 g e un minim). Teme light + dark. Cardurile se întind elastic
-  și tipografia crește cu înălțimea widgetului, fără goluri moarte (v1.1).
+- Design (în `docs/index.html`): proporții kg 1/6, kcal 1/2, proteine+somn
+  1/6, activități 1/6; 3 culori cu sens — portocaliu primar, verde = în
+  limită, roșu = peste limită (proteinele sub 200 g sunt portocalii,
+  niciodată roșii, pentru că 200 g e un minim). Teme light + dark, fără
+  goluri moarte la orice dimensiune de widget.
+- Pagina HTML nu conține credențiale: aplicația îi injectează doar datele
+  dashboard-ului prin `render(payload)`. Dacă descărcarea paginii eșuează,
+  se folosește ultima copie bună de pe telefon, apoi copia din APK
+  (același fișier, inclus ca asset la build).
+- Zonele de tap (fracțiuni din lățimea widgetului, rândul de header):
+  `‹` [0, .14), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1]; restul
+  deschide aplicația. Definite în `TapZones.kt`, sincronizate cu grila
+  header-ului din HTML.
 - Update din aplicație (v1.1): verifică GitHub Releases
   (`sorinslavic/kg-tracker-android`) la deschidere, cel mult o dată la 6 ore,
   plus buton manual „Verifică update”. Dacă există o versiune mai nouă cu APK

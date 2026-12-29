@@ -1,0 +1,84 @@
+package ro.sorin.kgtracker.widget
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import ro.sorin.kgtracker.data.Prefs
+
+/**
+ * Plain AppWidgetProvider (v2.0). The widget surface is a bitmap rendered
+ * from the hosted HTML page; taps arrive as broadcast actions from the
+ * invisible zones in widget_layout.xml.
+ */
+class KgWidgetReceiver : AppWidgetProvider() {
+
+    companion object {
+        const val ACTION_PREV = "ro.sorin.kgtracker.PREV"
+        const val ACTION_NEXT = "ro.sorin.kgtracker.NEXT"
+        const val ACTION_REFRESH = "ro.sorin.kgtracker.REFRESH"
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+
+    override fun onEnabled(context: Context) {
+        Refresher.schedulePeriodic(context)
+    }
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        Refresher.schedulePeriodic(context)
+        val pending = goAsync()
+        scope.launch {
+            try {
+                // Show cached state immediately, then fetch fresh data+HTML.
+                Refresher.renderAll(context, loading = Prefs.isLoading(context))
+                Refresher.refresh(context, Prefs.selectedDate(context))
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        // Resize: re-render the page at the new pixel size.
+        val pending = goAsync()
+        scope.launch {
+            try {
+                Refresher.renderAll(context, loading = Prefs.isLoading(context))
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val action = intent.action ?: return
+        if (action != ACTION_PREV && action != ACTION_NEXT && action != ACTION_REFRESH) return
+        val pending = goAsync()
+        scope.launch {
+            try {
+                when (action) {
+                    ACTION_PREV -> Refresher.navigate(context, forward = false)
+                    ACTION_NEXT -> Refresher.navigate(context, forward = true)
+                    ACTION_REFRESH -> Refresher.manualRefresh(context)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

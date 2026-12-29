@@ -33,6 +33,9 @@
             android:label="KG Tracker">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="ro.sorin.kgtracker.PREV" />
+                <action android:name="ro.sorin.kgtracker.NEXT" />
+                <action android:name="ro.sorin.kgtracker.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

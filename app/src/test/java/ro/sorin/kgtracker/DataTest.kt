@@ -14,6 +14,10 @@ import ro.sorin.kgtracker.data.fmtSleepHalf
 import ro.sorin.kgtracker.data.Update
 import ro.sorin.kgtracker.data.chartFractions
 import ro.sorin.kgtracker.widget.Nav
+import ro.sorin.kgtracker.widget.TapZones
+import ro.sorin.kgtracker.widget.HtmlSource
+import ro.sorin.kgtracker.data.buildRenderPayload
+import org.json.JSONObject
 import java.time.LocalDate
 import ro.sorin.kgtracker.data.parseDashboard
 import ro.sorin.kgtracker.data.sleepToMinutes
@@ -117,5 +121,45 @@ class DataTest {
         // Flat series stays mid-chart, not pinned to an edge.
         val flat = chartFractions(listOf(99.8, 99.8, 99.8))
         assertTrue(flat.all { it in 0.4f..0.6f })
+    }
+
+    @Test fun tapZones() {
+        val h = TapZones.HEADER_FRACTION / 2
+        assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.05f, h))
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.35f, h)) // date area
+        assertEquals(TapZones.Zone.NEXT, TapZones.zoneAt(0.67f, h))
+        assertEquals(TapZones.Zone.REFRESH, TapZones.zoneAt(0.80f, h))
+        assertEquals(TapZones.Zone.CLAUDE, TapZones.zoneAt(0.95f, h))
+        // Below the header everything is body, even under the buttons.
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.05f, 0.5f))
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.95f, 0.99f))
+    }
+
+    @Test fun renderPayload() {
+        val payload = JSONObject(buildRenderPayload(
+            dashboardJson = sample,
+            selectedDate = LocalDate.of(2026, 12, 28),
+            today = LocalDate.of(2026, 12, 29),
+            darkTheme = true, loading = true, stale = false, error = null,
+        ))
+        assertEquals("dark", payload.getString("theme"))
+        assertEquals("2026-12-28", payload.getString("selectedDate"))
+        assertTrue(payload.getBoolean("loading"))
+        assertTrue(payload.isNull("error"))
+        assertEquals(1246, payload.getJSONObject("dashboard").getInt("kcal"))
+        // No data -> dashboard null, error carried through.
+        val empty = JSONObject(buildRenderPayload(
+            null, LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 29),
+            darkTheme = false, loading = false, stale = false, error = "x",
+        ))
+        assertTrue(empty.isNull("dashboard"))
+        assertEquals("x", empty.getString("error"))
+    }
+
+    @Test fun hostedPageValidation() {
+        assertTrue(HtmlSource.looksValid(
+            "<script>function render(p){KG.ready();}</script>"))
+        assertTrue(!HtmlSource.looksValid("<html>404 Not Found</html>"))
+        assertTrue(!HtmlSource.looksValid(""))
     }
 }

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rendered HTML bitmap fills the widget; transparent tap zones on top.
+     Fractions must match TapZones.kt / docs/index.html header grid. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:contentDescription="KG Tracker" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="42"
+            android:orientation="horizontal">
+            <View android:id="@+id/zone_prev"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="14" />
+            <View android:id="@+id/zone_date"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="47" />
+            <View android:id="@+id/zone_next"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="13" />
+            <View android:id="@+id/zone_refresh"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="13" />
+            <View android:id="@+id/zone_claude"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="13" />
+        </LinearLayout>
+        <View android:id="@+id/zone_body"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="600" />
+    </LinearLayout>
+</FrameLayout>

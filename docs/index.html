@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KG Tracker</title>
+<!--
+  KG Tracker widget page. Hosted on GitHub Pages, rendered offscreen by the
+  Android app into the home-screen widget bitmap. Edit + push = new layout,
+  no APK reinstall. Contains NO credentials: the app injects dashboard data
+  via render(payload). Tap zones (fractions of widget width, header row):
+  prev [0,.14) · next [.61,.74) · refresh [.74,.87) · claude [.87,1]
+  Header row height fraction: 0.42/6.42 of the grid. Keep in sync with
+  TapZones in the Android code.
+-->
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { font-size: calc(100vmin / 36); }
+  body {
+    font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+    width:100vw; height:100vh; overflow:hidden;
+    background: transparent;
+  }
+  #root {
+    width:100%; height:100%;
+    display:grid;
+    grid-template-rows: 0.42fr 1fr 3fr 1fr 1fr;
+    gap: 0.45rem;
+    padding: 0.55rem;
+    border-radius: 1.6rem;
+    overflow:hidden;
+    position:relative;
+  }
+  body.light #root { background: linear-gradient(160deg,#fff6ea,#fdeeda); color:#221812; }
+  body.dark  #root { background: linear-gradient(160deg,#1d1712,#14100d); color:#f6ecdd; }
+  .card { border-radius: 1.1rem; padding: 0.55rem 0.75rem; min-height:0; overflow:hidden; }
+  body.light .card { background:#ffffff; box-shadow: 0 1px 4px rgba(120,70,20,.08); }
+  body.dark  .card { background:#261e18; }
+  .muted { opacity:.55; }
+  .org { color:#f0781e; }
+  body.light .grn { color:#1d9e4b; } body.dark .grn { color:#3ecf72; }
+  body.light .red { color:#d93a2b; } body.dark .red { color:#ff6f60; }
+  .gry { color:#9a958e; }
+
+  /* header */
+  #hdr { display:grid; grid-template-columns: 14% 47% 13% 13% 13%; align-items:center; }
+  .hbtn {
+    justify-self:center; width:2.5rem; height:2.5rem; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:1.25rem; font-weight:700; color:#f0781e;
+  }
+  body.light .hbtn { background:rgba(240,120,30,.14); }
+  body.dark  .hbtn { background:rgba(240,120,30,.20); }
+  .hbtn.off { opacity:.28; }
+  #datebox { padding-left:.2rem; min-width:0; }
+  #datelbl { font-size:1.12rem; font-weight:700; white-space:nowrap; }
+  #ts { font-size:.78rem; opacity:.55; white-space:nowrap; }
+  #loadbar {
+    position:absolute; top:0; left:0; height:.28rem; width:38%;
+    background:#f0781e; border-radius:0 0 .3rem 0; display:none;
+  }
+  body.loading #loadbar { display:block; }
+
+  /* kg */
+  #kg { display:flex; flex-direction:column; justify-content:space-between; }
+  #kgtop { display:flex; align-items:flex-start; }
+  #kgval { width:50%; font-size:1.85rem; font-weight:800; line-height:1.05; }
+  #kgval small { font-size:.85rem; font-weight:600; opacity:.55; }
+  #chart { width:50%; height:2.6rem; }
+  #deltas { display:flex; justify-content:space-between; font-size:.95rem; }
+  #deltas b { font-weight:700; }
+
+  /* kcal */
+  #kcal { display:flex; flex-direction:column; }
+  #kcaltop { display:flex; justify-content:space-between; align-items:baseline; }
+  #kcalval { font-size:2.5rem; font-weight:800; line-height:1; }
+  #kcalval small { font-size:.9rem; font-weight:600; opacity:.55; }
+  #remain { font-size:1.05rem; font-weight:700; white-space:nowrap; }
+  #bar { display:flex; height:1.15rem; margin:.55rem 0 .25rem; border-radius:.22rem; overflow:hidden; }
+  body.light #bar { background:#ece2d4; } body.dark #bar { background:#3a2f26; }
+  #bar div { height:100%; }
+  #scale { display:flex; justify-content:space-between; font-size:.75rem; opacity:.5; }
+  #meals {
+    flex:1; display:grid; grid-template-columns:1fr 1fr;
+    grid-template-rows:1fr 1fr; column-gap:1.4rem; align-content:space-evenly;
+  }
+  .meal { display:flex; justify-content:space-between; align-items:center; font-size:1.02rem; }
+  .meal .nm { opacity:.62; white-space:nowrap; }
+  .meal .dot { display:inline-block; width:.62rem; height:.62rem; margin-right:.45rem; }
+  .meal .v { font-weight:800; font-size:1.28rem; }
+  .meal.zero .v, .meal.zero .nm { opacity:.38; }
+  .meal.zero .dot { background:#9a958e !important; opacity:.4; }
+
+  /* protein | sleep */
+  #ps { display:grid; grid-template-columns:1fr 1fr; gap:.45rem; min-height:0; }
+  #ps .card { display:flex; flex-direction:column; justify-content:center; }
+  .psrow { display:flex; justify-content:space-between; align-items:baseline; }
+  .psbig { font-size:1.45rem; font-weight:800; line-height:1.1; }
+  .psrem { font-size:1.05rem; color:#9a958e; font-weight:600; }
+  #pbar { height:.42rem; margin:.4rem 0 .3rem; }
+  body.light #pbar { background:#ece2d4; } body.dark #pbar { background:#3a2f26; }
+  #pfill { height:100%; background:#f0781e; }
+  .pslbl { font-size:.82rem; opacity:.55; }
+
+  /* activities */
+  #act { display:flex; flex-direction:column; justify-content:center; }
+  #actgrid { display:grid; grid-template-columns:repeat(7,1fr); text-align:center; }
+  .aday { font-size:.8rem; opacity:.55; }
+  .aday.today { color:#f0781e; font-weight:800; opacity:1; }
+  .aicon { height:2.1rem; display:flex; align-items:center; justify-content:center; font-size:1.55rem; line-height:1; }
+  .split { position:relative; width:2rem; height:2rem; }
+  .split span {
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:1.55rem; line-height:1;
+  }
+  .split .a { clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .split .b { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+  .split::after {
+    content:""; position:absolute; inset:0;
+    background: linear-gradient(to top right,
+      transparent calc(50% - .09rem), #f0781e calc(50% - .09rem),
+      #f0781e calc(50% + .09rem), transparent calc(50% + .09rem));
+  }
+
+  #err {
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    text-align:center; padding:2rem; font-size:1.15rem; font-weight:600;
+  }
+  body.error #err { display:flex; }
+  body.error #root > *:not(#err) { opacity:.25; }
+</style>
+</head>
+<body class="light">
+<div id="root">
+  <div id="loadbar"></div>
+  <div id="hdr">
+    <div class="hbtn">‹</div>
+    <div id="datebox"><div id="datelbl">—</div><div id="ts"></div></div>
+    <div class="hbtn" id="btnnext">›</div>
+    <div class="hbtn">↻</div>
+    <div class="hbtn">✳</div>
+  </div>
+
+  <div class="card" id="kg">
+    <div id="kgtop">
+      <div id="kgval">—</div>
+      <svg id="chart" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
+    </div>
+    <div id="deltas"></div>
+  </div>
+
+  <div class="card" id="kcal">
+    <div id="kcaltop"><div id="kcalval">—</div><div id="remain"></div></div>
+    <div id="bar"></div>
+    <div id="scale"><span>0</span><span id="scalemid">885</span><span id="scalemax">1.770</span></div>
+    <div id="meals"></div>
+  </div>
+
+  <div id="ps">
+    <div class="card">
+      <div class="psrow"><span class="psbig" id="pcur">—</span><span class="psrem" id="prem"></span></div>
+      <div id="pbar"><div id="pfill" style="width:0%"></div></div>
+      <div class="pslbl" id="plbl">200g proteine</div>
+    </div>
+    <div class="card">
+      <div class="psrow"><span class="psbig" id="sleep">🌙 —</span></div>
+      <div class="pslbl" id="sleepavg" style="margin-top:.55rem"></div>
+    </div>
+  </div>
+
+  <div class="card" id="act"><div id="actgrid"></div></div>
+  <div id="err"></div>
+</div>
+
+<script>
+"use strict";
+var MEALS = [
+  { key:"mic_dejun", name:"Mic dejun", color:"#b34a12" },
+  { key:"pranz",     name:"Prânz",     color:"#f0781e" },
+  { key:"gustari",   name:"Gustare",   color:"#f5a623" },
+  { key:"cina",      name:"Cină",      color:"#f2c078" }
+];
+var DAYS = ["Du","Lu","Ma","Mi","Jo","Vi","Sâ"];
+var MONTHS = ["ian","feb","mar","apr","mai","iun","iul","aug","sep","oct","noi","dec"];
+
+function fmtInt(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
+function fmtKg(x){
+  if (x == null) return "—";
+  var s = (Math.round(x*100)/100).toFixed(2).replace(/0+$/,"").replace(/\.$/,"");
+  return s.replace(".", ",");
+}
+function fmtDelta(d){
+  if (d == null) return "—";
+  if (Math.abs(d) < 0.005) return "0,0";
+  return (d > 0 ? "+" : "−") + fmtKg(Math.abs(d));
+}
+function deltaCls(d){ return d == null || Math.abs(d) < 0.005 ? "muted" : (d < 0 ? "grn" : "red"); }
+/* hours -> "9h" / "8.5h", rounded to nearest half hour */
+function fmtSleepH(hours){
+  if (hours == null) return "—";
+  var h = hours > 24 ? hours/60 : hours;
+  var half = Math.round(h*2);
+  return (half % 2 === 0) ? (half/2) + "h" : Math.floor(half/2) + ".5h";
+}
+function parseDate(s){
+  if (!s) return null;
+  var p = s.split("-"); if (p.length !== 3) return null;
+  return new Date(+p[0], +p[1]-1, +p[2]);
+}
+function fmtDay(d){
+  if (!d) return "—";
+  return DAYS[d.getDay()] + ". " + d.getDate() + " " + MONTHS[d.getMonth()];
+}
+function icon(tip){
+  var t = (tip || "").toLowerCase();
+  if (t.indexOf("sala") === 0 || t.indexOf("sală") === 0) return "🏋️";
+  if (t.indexOf("alerg") >= 0) return "🏃";
+  if (t.indexOf("inot") >= 0 || t.indexOf("înot") >= 0) return "🏊";
+  if (t.indexOf("mers") >= 0 || t.indexOf("plimb") >= 0) return "🚶";
+  return "⚡";
+}
+function el(id){ return document.getElementById(id); }
+
+function render(p){
+  document.body.className = (p.theme === "dark" ? "dark" : "light")
+    + (p.loading ? " loading" : "") + (p.error ? " error" : "");
+  el("err").textContent = p.error || "";
+
+  var sel = parseDate(p.selectedDate), today = parseDate(p.today);
+  var isToday = sel && today && sel.getTime() === today.getTime();
+  el("datelbl").textContent = (isToday ? "Azi · " : "") + fmtDay(sel);
+  el("btnnext").className = "hbtn" + (isToday ? " off" : "");
+  var ts = "";
+  if (p.loading) ts = "se încarcă…";
+  else if (p.dashboard && p.dashboard.generat_la) {
+    var g = new Date(p.dashboard.generat_la);
+    if (!isNaN(g)) ts = "↻ " + g.toLocaleTimeString("ro-RO",
+      { hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false,
+        timeZone:"Europe/Bucharest" });
+  }
+  if (p.stale && !p.loading) ts += (ts ? " · " : "") + "date vechi";
+  el("ts").textContent = ts;
+
+  var d = p.dashboard;
+  if (!d) { if (window.KG) KG.ready(); return; }
+
+  /* kg + chart + deltas */
+  el("kgval").innerHTML = fmtKg(d.kg) + ' <small>kg</small>';
+  var pts = (d.trend_7 || []).filter(function(t){ return t.kg != null; });
+  var trendDelta = pts.length >= 2 ? pts[pts.length-1].kg - pts[0].kg : null;
+  var svg = "";
+  if (pts.length >= 2) {
+    var kgs = pts.map(function(t){ return t.kg; });
+    var lo = Math.min.apply(null,kgs), hi = Math.max.apply(null,kgs);
+    var pad = Math.max((hi-lo)*0.3, 0.3); lo -= pad; hi += pad;
+    if (hi-lo < 0.6) { var mid=(hi+lo)/2; lo=mid-0.3; hi=mid+0.3; }
+    var xy = pts.map(function(t,i){
+      return [2 + i*(96/(pts.length-1)), 36 - (t.kg-lo)/(hi-lo)*32];
+    });
+    var col = trendDelta <= 0 ? "#2fbf5f" : "#ff6f60";
+    var line = xy.map(function(c){ return c[0].toFixed(1)+","+c[1].toFixed(1); }).join(" ");
+    svg = '<polygon points="2,40 ' + line + ' 98,40" fill="' + col + '" opacity="0.14"/>'
+        + '<polyline points="' + line + '" fill="none" stroke="' + col
+        + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'
+        + xy.map(function(c){
+            return '<circle cx="'+c[0].toFixed(1)+'" cy="'+c[1].toFixed(1)+'" r="1.9" fill="'+col+'"/>';
+          }).join("");
+  }
+  el("chart").innerHTML = svg;
+  el("deltas").innerHTML =
+      '<span><span class="muted">1d</span> <b class="'+deltaCls(d.dif_ieri)+'">'+fmtDelta(d.dif_ieri)+'</b></span>'
+    + '<span><span class="muted">7d</span> <b class="'+deltaCls(trendDelta)+'">'+fmtDelta(trendDelta)+'</b></span>'
+    + '<span><span class="muted">30d</span> <b class="'+deltaCls(d.dif_30)+'">'+fmtDelta(d.dif_30)+'</b></span>';
+
+  /* kcal */
+  var tinta = d.tinta_kcal || 1770, kcal = d.kcal || 0;
+  var over = kcal > tinta;
+  el("kcalval").innerHTML = '<span class="'+(over?"red":"grn")+'">'+fmtInt(kcal)
+    + '</span> <small>kcal</small>';
+  el("remain").className = over ? "red" : "grn";
+  el("remain").textContent = over ? "+" + fmtInt(kcal-tinta) + " peste"
+                                  : fmtInt(tinta-kcal) + " rămase";
+  el("scalemid").textContent = fmtInt(tinta/2);
+  el("scalemax").textContent = fmtInt(tinta);
+  var byKey = {};
+  (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
+  el("bar").innerHTML = MEALS.map(function(m){
+    var meal = byKey[m.key];
+    var k = meal && meal.logata ? (meal.kcal || 0) : 0;
+    var w = Math.min(k, tinta) / tinta * 100;
+    return '<div style="width:'+w+'%;background:'+m.color+'"></div>';
+  }).join("");
+  el("meals").innerHTML = MEALS.map(function(m){
+    var meal = byKey[m.key];
+    var logged = meal && meal.logata && (meal.kcal || 0) > 0;
+    return '<div class="meal'+(logged?"":" zero")+'"><span class="nm">'
+      + '<span class="dot" style="background:'+m.color+'"></span>'+m.name+'</span>'
+      + '<span class="v">'+(logged ? fmtInt(meal.kcal) : "0")+'</span></div>';
+  }).join("");
+
+  /* protein | sleep */
+  var prot = d.proteine || 0, tintaP = d.tinta_prot || 200;
+  var prem = Math.max(0, tintaP - prot);
+  el("pcur").textContent = fmtKg(prot);
+  el("pcur").className = "psbig " + (prot >= tintaP ? "grn" : "org");
+  el("prem").textContent = prem > 0 ? fmtKg(prem) : "";
+  el("pfill").style.width = Math.min(100, prot/tintaP*100) + "%";
+  el("pfill").style.background = prot >= tintaP ? "#2fbf5f" : "#f0781e";
+  el("plbl").textContent = tintaP + "g proteine";
+  el("sleep").textContent = "🌙 " + fmtSleepH(d.somn_azi);
+  el("sleepavg").textContent = d.somn_media_7 != null
+    ? "media " + fmtSleepH(d.somn_media_7) : "";
+
+  /* activities: icons only, blank = nothing, double = diagonal split */
+  var acts = (d.activitati_7 || []).slice(-7);
+  el("actgrid").innerHTML = acts.map(function(day){
+    var date = parseDate(day.data);
+    var isT = date && today && date.getTime() === today.getTime();
+    var icons = [];
+    (day.activitati || []).forEach(function(a){
+      var i = icon(a.tip);
+      if (icons.indexOf(i) < 0) icons.push(i);
+    });
+    var cell = "";
+    if (icons.length === 1) cell = icons[0];
+    else if (icons.length >= 2)
+      cell = '<div class="split"><span class="a">'+icons[0]+'</span>'
+           + '<span class="b">'+icons[1]+'</span></div>';
+    return '<div><div class="aday'+(isT?" today":"")+'">'
+      + (date ? DAYS[date.getDay()] : "") + '</div>'
+      + '<div class="aicon">'+cell+'</div></div>';
+  }).join("");
+
+  if (window.KG) KG.ready();
+}
+
+/* Demo data when opened in a browser directly (no app injection). */
+if (!window.KG) {
+  render({
+    theme: window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+    selectedDate: "2026-12-29", today: "2026-12-29", loading: false, stale: false, error: null,
+    dashboard: {
+      azi:"2026-12-29", kg:99.8, dif_ieri:0.0, dif_30:-2.5,
+      trend_7:[{data:"2026-12-23",kg:99.6},{data:"2026-12-24",kg:99.5},
+               {data:"2026-12-25",kg:99.4},{data:"2026-12-26",kg:99.9},
+               {data:"2026-12-27",kg:100.1},{data:"2026-12-28",kg:99.8},
+               {data:"2026-12-29",kg:99.8}],
+      kcal:1062, tinta_kcal:1770, proteine:107.4, tinta_prot:200,
+      mese:[{masa:"mic_dejun",logata:true,kcal:285},{masa:"pranz",logata:true,kcal:297},
+            {masa:"gustari",logata:true,kcal:480},{masa:"cina",logata:false,kcal:0}],
+      somn_azi:7, somn_media_7:7.85,
+      activitati_7:[
+        {data:"2026-12-23",activitati:[{tip:"sala - piept"},{tip:"alergat"}]},
+        {data:"2026-12-24",activitati:[]},{data:"2026-12-25",activitati:[]},
+        {data:"2026-12-26",activitati:[{tip:"inot"}]},
+        {data:"2026-12-27",activitati:[{tip:"sala - full"}]},
+        {data:"2026-12-28",activitati:[]},{data:"2026-12-29",activitati:[]}],
+      generat_la:"2026-12-29T15:37:41Z"
+    }
+  });
+}
+</script>
+</body>
+</html>
