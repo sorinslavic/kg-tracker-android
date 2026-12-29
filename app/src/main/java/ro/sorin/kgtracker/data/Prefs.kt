@@ -68,12 +68,43 @@ object Prefs {
     fun lastError(context: Context): String? = cache(context).getString("error", null)
 
     fun saveCache(context: Context, json: String, forDate: LocalDate) {
-        cache(context).edit()
+        val edit = cache(context).edit()
             .putString("json", json)
             .putString("json_date", forDate.toString())
+            .putString("json_$forDate", json) // per-day cache: instant nav back
             .putBoolean("stale", false)
             .remove("error")
+        // Prune per-day entries older than 21 days.
+        val cutoff = forDate.minusDays(21)
+        cache(context).all.keys.filter { it.startsWith("json_20") }.forEach { k ->
+            val d = runCatching { LocalDate.parse(k.removePrefix("json_")) }.getOrNull()
+            if (d != null && d < cutoff) edit.remove(k)
+        }
+        edit.apply()
+    }
+
+    fun saveCachePerDay(context: Context, json: String, forDate: LocalDate) {
+        cache(context).edit().putString("json_$forDate", json).apply()
+    }
+
+    /** Cached dashboard JSON for exactly [date], or null. */
+    fun cachedJsonFor(context: Context, date: LocalDate): String? =
+        cache(context).getString("json_$date", null)
+            ?: if (cachedForDate(context) == date) cachedJson(context) else null
+
+    // --- loading flag (set the instant a nav/refresh tap lands) ---
+    fun setLoading(context: Context, loading: Boolean) {
+        cache(context).edit()
+            .putBoolean("loading", loading)
+            .putLong("loading_at", System.currentTimeMillis())
             .apply()
+    }
+
+    /** True while a fetch triggered by a tap is in flight (max 30 s). */
+    fun isLoading(context: Context): Boolean {
+        val c = cache(context)
+        if (!c.getBoolean("loading", false)) return false
+        return System.currentTimeMillis() - c.getLong("loading_at", 0L) < 30_000L
     }
 
     fun markStale(context: Context, error: String) {

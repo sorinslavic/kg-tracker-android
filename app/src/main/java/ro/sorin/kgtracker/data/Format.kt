@@ -35,6 +35,13 @@ fun fmtSleep(minutes: Int?): String {
     return "${minutes / 60}h %02dm".format(minutes % 60)
 }
 
+/** Sleep rounded to nearest half hour: "9h" / "8.5h" (Sorin, 29 Dec). */
+fun fmtSleepHalf(minutes: Int?): String {
+    if (minutes == null) return "—"
+    val half = kotlin.math.round(minutes / 30.0).toInt() // units of 30 min
+    return if (half % 2 == 0) "${half / 2}h" else "${half / 2}.5h"
+}
+
 private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", ro)
 fun fmtDay(date: LocalDate): String =
     date.format(dayFmt).replaceFirstChar { it.uppercase(ro) }.trimEnd('.')

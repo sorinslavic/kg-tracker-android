@@ -10,6 +10,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ro.sorin.kgtracker.data.Api
 import ro.sorin.kgtracker.data.FetchResult
@@ -19,13 +20,25 @@ import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 object Refresher {
+    // Serialises fetches so rapid ‹ › taps queue instead of racing;
+    // each tap already redrew instantly with its target day + loading.
+    private val fetchMutex = kotlinx.coroutines.sync.Mutex()
     /** Fetch [date] (null = today), update cache, redraw widgets. */
-    suspend fun refresh(context: Context, date: LocalDate?): Boolean {
+    suspend fun refresh(context: Context, date: LocalDate?): Boolean =
+        fetchMutex.withLock { refreshLocked(context, date) }
+
+    private suspend fun refreshLocked(context: Context, date: LocalDate?): Boolean {
         val effective = date ?: todayBucharest()
         val result = withContext(Dispatchers.IO) { Api.fetch(context, date) }
         val ok = when (result) {
             is FetchResult.Ok -> {
-                Prefs.saveCache(context, result.json, result.dashboard.azi)
+                val stillShown = Nav.effective(Prefs.selectedDate(context), todayBucharest()) == effective
+                if (stillShown) {
+                    Prefs.saveCache(context, result.json, result.dashboard.azi)
+                } else {
+                    // User already navigated on: keep it only as per-day cache.
+                    Prefs.saveCachePerDay(context, result.json, result.dashboard.azi)
+                }
                 true
             }
             is FetchResult.Err -> {

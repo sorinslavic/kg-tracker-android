@@ -10,7 +10,11 @@ import ro.sorin.kgtracker.data.fmtGeneratLa
 import ro.sorin.kgtracker.data.fmtInt
 import ro.sorin.kgtracker.data.fmtKg
 import ro.sorin.kgtracker.data.fmtSleep
+import ro.sorin.kgtracker.data.fmtSleepHalf
 import ro.sorin.kgtracker.data.Update
+import ro.sorin.kgtracker.data.chartFractions
+import ro.sorin.kgtracker.widget.Nav
+import java.time.LocalDate
 import ro.sorin.kgtracker.data.parseDashboard
 import ro.sorin.kgtracker.data.sleepToMinutes
 
@@ -41,6 +45,8 @@ class DataTest {
         assertEquals(471, d.somnMedia7Min)
         assertEquals(4, d.mese.size)
         assertEquals(3, d.activitati7.size)
+        assertEquals(2, d.trend7.size)
+        assertEquals(99.6, d.trend7.first().kg, 0.001)
         assertEquals("18:13:12", fmtGeneratLa(d.generatLa))
     }
 
@@ -55,6 +61,11 @@ class DataTest {
         assertEquals("+0,45", fmtDelta(0.45))
         assertEquals("\u22122,3", fmtDelta(-2.3))
         assertEquals("9h 00m", fmtSleep(540))
+        assertEquals("9h", fmtSleepHalf(540))
+        assertEquals("8h", fmtSleepHalf(471)) // 7h51 -> 8h
+        assertEquals("8.5h", fmtSleepHalf(510))
+        assertEquals("7.5h", fmtSleepHalf(450))
+        assertEquals("—", fmtSleepHalf(null))
         assertEquals(480, sleepToMinutes(8.0))
         assertEquals(480, sleepToMinutes(480.0))
     }
@@ -82,5 +93,29 @@ class DataTest {
         assertEquals("KG-Tracker.apk", release.apkName)
         assertNull(Update.parseRelease("""{"tag_name":"v1.1","assets":[]}"""))
         assertNull(Update.parseRelease("not json"))
+    }
+
+    @Test fun navLogic() {
+        val today = LocalDate.of(2026, 12, 29)
+        // From today, prev pins yesterday; next at today is a no-op.
+        assertEquals(true to LocalDate.of(2026, 12, 28), Nav.prev(null, today))
+        assertEquals(false to null, Nav.next(null, today))
+        // Stepping forward onto today returns to following today (null).
+        assertEquals(true to null, Nav.next(LocalDate.of(2026, 12, 28), today))
+        assertEquals(true to LocalDate.of(2026, 12, 28), Nav.next(LocalDate.of(2026, 12, 27), today))
+        assertEquals(today, Nav.effective(null, today))
+        assertEquals(LocalDate.of(2026, 12, 20), Nav.effective(LocalDate.of(2026, 12, 20), today))
+    }
+
+    @Test fun chartScaling() {
+        assertTrue(chartFractions(emptyList()).isEmpty())
+        assertEquals(listOf(0.5f), chartFractions(listOf(99.8)))
+        val f = chartFractions(listOf(100.0, 99.5, 99.8))
+        assertEquals(3, f.size)
+        assertTrue(f[0] > f[2] && f[2] > f[1]) // order preserved
+        assertTrue(f.all { it in 0f..1f })
+        // Flat series stays mid-chart, not pinned to an edge.
+        val flat = chartFractions(listOf(99.8, 99.8, 99.8))
+        assertTrue(flat.all { it in 0.4f..0.6f })
     }
 }

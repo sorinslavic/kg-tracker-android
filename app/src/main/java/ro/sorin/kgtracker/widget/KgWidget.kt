@@ -1,6 +1,11 @@
 package ro.sorin.kgtracker.widget
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -8,9 +13,12 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -21,6 +29,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -33,6 +42,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -40,13 +51,14 @@ import androidx.glance.text.TextStyle
 import ro.sorin.kgtracker.R
 import ro.sorin.kgtracker.data.Dashboard
 import ro.sorin.kgtracker.data.Prefs
+import ro.sorin.kgtracker.data.chartFractions
 import ro.sorin.kgtracker.data.deduplicatedIcons
 import ro.sorin.kgtracker.data.fmtDay
 import ro.sorin.kgtracker.data.fmtDelta
 import ro.sorin.kgtracker.data.fmtGeneratLa
 import ro.sorin.kgtracker.data.fmtInt
 import ro.sorin.kgtracker.data.fmtKg
-import ro.sorin.kgtracker.data.fmtSleep
+import ro.sorin.kgtracker.data.fmtSleepHalf
 import ro.sorin.kgtracker.data.fmtWeekday
 import ro.sorin.kgtracker.data.parseDashboard
 import ro.sorin.kgtracker.data.todayBucharest
@@ -61,9 +73,7 @@ private val Muted = ColorProvider(Color(0xFF78716C), Color(0xFFA8A29E))
 private val Card = ColorProvider(Color(0xB3FFFFFF), Color(0x33FFFFFF))
 private val Pill = ColorProvider(Color(0xFFFFEDD5), Color(0xFF44403C))
 private val Track = ColorProvider(Color(0xFFE7E5E4), Color(0xFF44403C))
-private val Circle = ColorProvider(Color(0xFFFFEDD5), Color(0xFF292524))
 
-// Meal segment shades, darkest to lightest orange.
 private val MealShades = listOf(
     ColorProvider(Color(0xFF9A3412), Color(0xFFC2410C)),
     ColorProvider(Color(0xFFEA580C), Color(0xFFF97316)),
@@ -72,56 +82,42 @@ private val MealShades = listOf(
 )
 
 /**
- * Typography / geometry scaled to the widget box, so a tall widget gets
- * bigger content instead of dead gaps between cards (v1.0 problem).
+ * Approved sketch (Sorin, 29 Dec): kg 1/6 first row, kcal 1/2 hero with
+ * continuous 0→target bar, protein|sleep 1/6 50/50, activities 1/6.
+ * Smaller fonts than v1.1; heights computed from the actual widget box.
  */
 private data class Metrics(
-    val header: TextUnit,
-    val pill: TextUnit,
-    val kg: TextUnit,
-    val delta: TextUnit,
-    val kcal: TextUnit,
-    val kcalSide: TextUnit,
-    val meal: TextUnit,
-    val barH: Dp,
-    val prot: TextUnit,
-    val sleep: TextUnit,
-    val circle: Dp,
-    val icon: TextUnit,
-    val iconDouble: TextUnit,
-    val weekday: TextUnit,
-    val sectionPadH: Dp,
-    val sectionPadV: Dp,
-    val gap: Dp,
+    val header: TextUnit, val pill: TextUnit,
+    val kg: TextUnit, val delta: TextUnit,
+    val kcal: TextUnit, val kcalSide: TextUnit, val meal: TextUnit, val barH: Dp,
+    val prot: TextUnit, val sleep: TextUnit,
+    val icon: TextUnit, val iconDouble: TextUnit, val weekday: TextUnit,
+    val padH: Dp, val padV: Dp, val gap: Dp,
+    val kgH: Dp, val kcalH: Dp, val protSleepH: Dp, val actH: Dp, val chartH: Dp,
 )
 
 private fun metricsFor(size: DpSize): Metrics {
     val h = size.height.value
-    // Scale 0 at ~300dp tall (medium) to 1 at ~600dp (Sorin's tall widget).
     val t = ((h - 300f) / 300f).coerceIn(0f, 1f)
     fun sp(base: Float, extra: Float) = (base + extra * t).sp
     fun dp(base: Float, extra: Float) = (base + extra * t).dp
-    // Activity circles must also fit the width: 7 columns.
-    val circleByWidth = ((size.width.value - 32f - 28f) / 7f - 6f).dp
-    val circle = minOf(dp(38f, 18f), circleByWidth).coerceAtLeast(30.dp)
+    // Header (~56dp) + outer padding (32) + 3 gaps.
+    val gap = dp(6f, 2f)
+    val avail = (h - 24f - 56f - gap.value * 3).coerceAtLeast(160f)
+    val kgH = (avail / 6f).dp
     return Metrics(
-        header = sp(16f, 3f),
-        pill = sp(15f, 3f),
-        kg = sp(36f, 22f),
-        delta = sp(12f, 4f),
-        kcal = sp(26f, 16f),
-        kcalSide = sp(13f, 4f),
-        meal = sp(12f, 4f),
-        barH = dp(14f, 10f),
-        prot = sp(20f, 10f),
-        sleep = sp(15f, 6f),
-        circle = circle,
-        icon = sp(16f, 8f),
-        iconDouble = sp(12f, 5f),
-        weekday = sp(11f, 3f),
-        sectionPadH = dp(14f, 6f),
-        sectionPadV = dp(10f, 8f),
-        gap = dp(8f, 4f),
+        header = sp(14f, 2f), pill = sp(13f, 2f),
+        kg = sp(20f, 5f), delta = sp(11f, 2f),
+        kcal = sp(26f, 9f), kcalSide = sp(12f, 2.5f), meal = sp(10.5f, 2f),
+        barH = dp(16f, 7f),
+        prot = sp(15f, 3.5f), sleep = sp(15f, 3.5f),
+        icon = sp(12f, 2.5f), iconDouble = sp(9.5f, 2f), weekday = sp(8.5f, 1f),
+        padH = dp(8f, 2f), padV = dp(7f, 3f), gap = gap,
+        kgH = kgH,
+        kcalH = (avail / 2f).dp,
+        protSleepH = (avail / 6f).dp,
+        actH = (avail / 6f).dp,
+        chartH = (kgH.value - 36f).dp.coerceAtLeast(22.dp),
     )
 }
 
@@ -143,29 +139,44 @@ class KgWidget : GlanceAppWidget() {
         )
     )
 
+    // Real Glance state: nav/refresh taps write selected day + loading +
+    // nonce here and redraw immediately (see Actions.kt).
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val selected = Prefs.selectedDate(context)
-        val effective = selected ?: todayBucharest()
-        // Fetch inline when the cache does not match the day being shown
-        // (first run, day navigation, or midnight rollover).
-        if (Prefs.isConfigured(context) && Prefs.cachedForDate(context) != effective) {
+        val effective = Nav.effective(selected, todayBucharest())
+        val loading = Prefs.isLoading(context)
+        // Inline fetch only when nothing is in flight (first run / rollover);
+        // during a tap the action fetches and pushes state itself, so this
+        // pass must render the loading frame instantly instead of blocking.
+        if (!loading && Prefs.isConfigured(context) &&
+            Prefs.cachedJsonFor(context, effective) == null
+        ) {
             Refresher.refresh(context, selected)
         }
-        val dashboard = Prefs.cachedJson(context)?.let { parseDashboard(it) }
+        val dashboard = Prefs.cachedJsonFor(context, effective)?.let { parseDashboard(it) }
         val configured = Prefs.isConfigured(context)
         val stale = Prefs.isStale(context)
         val error = Prefs.lastError(context)
         provideContent {
-            WidgetBody(dashboard, selected, configured, stale, error)
+            // Reading Glance state here ties recomposition to tap writes.
+            val state = currentState<Preferences>()
+            val stateLoading = state[LoadingKey] ?: loading
+            val stateSelected = when (val s = state[SelectedKey]) {
+                null -> selected
+                "today" -> null
+                else -> runCatching { LocalDate.parse(s) }.getOrDefault(selected)
+            }
+            @Suppress("UNUSED_EXPRESSION") state[NonceKey]
+            WidgetBody(dashboard, stateSelected, configured, stale, error, stateLoading)
         }
     }
 }
 
 @Composable
 private fun PillButton(
-    label: String,
-    m: Metrics,
-    enabled: Boolean = true,
+    label: String, m: Metrics, enabled: Boolean = true,
     onClick: androidx.glance.action.Action,
 ) {
     Box(
@@ -186,13 +197,12 @@ private fun PillButton(
 }
 
 @Composable
-private fun Header(selected: LocalDate?, dashboard: Dashboard?, stale: Boolean, m: Metrics) {
-    val shown = selected ?: todayBucharest()
+private fun Header(
+    selected: LocalDate?, dashboard: Dashboard?, stale: Boolean, loading: Boolean, m: Metrics,
+) {
+    val shown = Nav.effective(selected, todayBucharest())
     val isToday = selected == null
-    Row(
-        modifier = GlanceModifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         PillButton("‹", m, onClick = actionRunCallback<PrevDayAction>())
         Spacer(GlanceModifier.width(8.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
@@ -200,14 +210,19 @@ private fun Header(selected: LocalDate?, dashboard: Dashboard?, stale: Boolean, 
                 (if (isToday) "Azi · " else "") + fmtDay(shown),
                 style = TextStyle(color = Ink, fontSize = m.header, fontWeight = FontWeight.Bold),
             )
-            val time = fmtGeneratLa(dashboard?.generatLa)
-            if (time != null) {
+            if (loading) {
                 Text(
-                    "↻ $time" + if (stale) " · date vechi" else "",
-                    style = TextStyle(
-                        color = if (stale) Red else Muted, fontSize = 11.sp,
-                    ),
+                    "se încarcă…",
+                    style = TextStyle(color = Orange, fontSize = 11.sp, fontWeight = FontWeight.Bold),
                 )
+            } else {
+                val time = fmtGeneratLa(dashboard?.generatLa)
+                if (time != null) {
+                    Text(
+                        "↻ $time" + if (stale) " · date vechi" else "",
+                        style = TextStyle(color = if (stale) Red else Muted, fontSize = 11.sp),
+                    )
+                }
             }
         }
         PillButton("›", m, enabled = !isToday, onClick = actionRunCallback<NextDayAction>())
@@ -218,11 +233,6 @@ private fun Header(selected: LocalDate?, dashboard: Dashboard?, stale: Boolean, 
     }
 }
 
-/**
- * A card that stretches: the caller gives it a weight in the outer column and
- * the content distributes inside via weighted spacers, so the tall widget is
- * filled by the cards themselves, not by gaps between them.
- */
 @Composable
 private fun Section(
     m: Metrics,
@@ -231,16 +241,15 @@ private fun Section(
 ) {
     Column(
         modifier = modifier
-            .fillMaxWidth()
             .background(Card).cornerRadius(20.dp)
-            .padding(horizontal = m.sectionPadH, vertical = m.sectionPadV),
+            .padding(horizontal = m.padH, vertical = m.padV),
     ) { content() }
 }
 
 @Composable
-private fun DeltaLine(label: String, delta: Double?, m: Metrics) {
-    if (delta == null) return
+private fun DeltaInline(label: String, delta: Double?, m: Metrics) {
     val color = when {
+        delta == null -> Muted
         delta < -0.004 -> Green
         delta > 0.004 -> Red
         else -> Muted
@@ -248,55 +257,160 @@ private fun DeltaLine(label: String, delta: Double?, m: Metrics) {
     Row {
         Text("$label ", style = TextStyle(color = Muted, fontSize = m.delta))
         Text(
-            fmtDelta(delta),
+            delta?.let { fmtDelta(it) } ?: "—",
             style = TextStyle(color = color, fontSize = m.delta, fontWeight = FontWeight.Bold),
         )
     }
 }
 
-@Composable
-private fun SegmentedBar(dashboard: Dashboard, availableWidth: Dp, m: Metrics) {
+/** 7-day kg line chart rendered to a bitmap (Glance has no Canvas). */
+private fun kgChartBitmap(
+    context: Context, kgs: List<Double>, widthDp: Float, heightDp: Float,
+): Bitmap? {
+    if (kgs.size < 2) return null
+    val density = context.resources.displayMetrics.density
+    val w = (widthDp * density).toInt().coerceAtLeast(50)
+    val h = (heightDp * density).toInt().coerceAtLeast(30)
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val night = (context.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val down = kgs.last() <= kgs.first()
+    val lineColor = when {
+        down && night -> 0xFF4ADE80.toInt()
+        down -> 0xFF16A34A.toInt()
+        night -> 0xFFF87171.toInt()
+        else -> 0xFFDC2626.toInt()
+    }
+    val mutedColor = if (night) 0xFFA8A29E.toInt() else 0xFF78716C.toInt()
+    val fractions = chartFractions(kgs)
+    val labelW = 2f * density
+    val padTop = 8f * density
+    val padBottom = 8f * density
+    val plotW = w - labelW - 6f * density
+    val plotH = h - padTop - padBottom
+    fun x(i: Int) = labelW + plotW * i / (kgs.size - 1)
+    fun y(i: Int) = padTop + plotH * (1f - fractions[i])
+
+    // Area fill under the line.
+    val area = Path().apply {
+        moveTo(x(0), y(0))
+        for (i in 1 until kgs.size) lineTo(x(i), y(i))
+        lineTo(x(kgs.size - 1), h - padBottom)
+        lineTo(x(0), h - padBottom)
+        close()
+    }
+    canvas.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = lineColor; alpha = 36; style = Paint.Style.FILL
+    })
+    val line = Path().apply {
+        moveTo(x(0), y(0))
+        for (i in 1 until kgs.size) lineTo(x(i), y(i))
+    }
+    canvas.drawPath(line, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = lineColor; style = Paint.Style.STROKE
+        strokeWidth = 2.5f * density; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
+    })
+    val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lineColor; style = Paint.Style.FILL }
+    for (i in kgs.indices) {
+        canvas.drawCircle(x(i), y(i), (if (i == kgs.size - 1) 4f else 2.6f) * density, dot)
+    }
+    @Suppress("UNUSED_EXPRESSION") mutedColor
+    return bmp
+}
+
+/** Continuous 0→target bar: segments touch, square inner edges. */
+private fun mealBarBitmap(
+    context: Context, dashboard: Dashboard, widthDp: Float, heightDp: Float,
+): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val w = (widthDp * density).toInt().coerceAtLeast(50)
+    val h = (heightDp * density).toInt().coerceAtLeast(8)
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val night = (context.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val shades = if (night) listOf(0xFFC2410C, 0xFFF97316, 0xFFFBBF24, 0xFFFED7AA)
+        else listOf(0xFF9A3412, 0xFFEA580C, 0xFFF59E0B, 0xFFFDBA74)
+    val track = if (night) 0xFF44403C else 0xFFE7E5E4
     val order = listOf("mic_dejun", "pranz", "gustari", "cina")
-    val meals = order.map { name -> dashboard.mese.firstOrNull { it.masa == name } }
-    val total = maxOf(dashboard.tintaKcal, dashboard.kcal, 1)
-    val gap = 3.dp
-    val barWidth = availableWidth - gap * 4
-    Row(modifier = GlanceModifier.fillMaxWidth().height(m.barH)) {
-        meals.forEachIndexed { i, meal ->
-            val kcal = meal?.kcal ?: 0
-            if (kcal > 0) {
-                val w = (barWidth.value * kcal / total).dp
-                Box(
-                    GlanceModifier.width(maxOf(w, 6.dp)).height(m.barH)
-                        .background(MealShades[i]).cornerRadius(m.barH / 2)
-                ) {}
-                Spacer(GlanceModifier.width(gap))
-            }
-        }
-        val remaining = total - dashboard.kcal
-        if (remaining > 0) {
-            val w = (barWidth.value * remaining / total).dp
-            Box(
-                GlanceModifier.width(maxOf(w, 6.dp)).height(m.barH)
-                    .background(Track).cornerRadius(m.barH / 2)
-            ) {}
+    val total = maxOf(dashboard.tintaKcal, dashboard.kcal, 1).toFloat()
+    // Clip to outer rounded rect (3dp); segments inside are plain rects.
+    val clip = Path().apply {
+        addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 3f * density, 3f * density, Path.Direction.CW)
+    }
+    canvas.clipPath(clip)
+    canvas.drawColor(track.toInt())
+    var x = 0f
+    order.forEachIndexed { i, name ->
+        val kcal = dashboard.mese.firstOrNull { it.masa == name }?.kcal ?: 0
+        if (kcal > 0) {
+            val segW = w * kcal / total
+            canvas.drawRect(x, 0f, x + segW, h.toFloat(),
+                Paint().apply { color = shades[i].toInt() })
+            x += segW
         }
     }
-    Spacer(GlanceModifier.height(8.dp))
-    val labels = listOf("MD", "PR", "GU", "CI")
+    return bmp
+}
+
+@Composable
+private fun ColumnScope.SegmentedBar(dashboard: Dashboard, availableWidth: Dp, m: Metrics) {
+    val order = listOf("mic_dejun", "pranz", "gustari", "cina")
+    val meals = order.map { name -> dashboard.mese.firstOrNull { it.masa == name } }
+    Image(
+        provider = ImageProvider(
+            mealBarBitmap(LocalContext.current, dashboard, availableWidth.value, m.barH.value)
+        ),
+        contentDescription = "kcal pe mese",
+        modifier = GlanceModifier.width(availableWidth).height(m.barH),
+    )
+    Spacer(GlanceModifier.height(3.dp))
+    // Scale 0 / half / target under the bar.
     Row(modifier = GlanceModifier.fillMaxWidth()) {
-        meals.forEachIndexed { i, meal ->
-            val logged = meal?.logata == true
-            Text(
-                "${labels[i]} ${if (logged) "✓" else "·"} ${if (logged) fmtInt(meal!!.kcal) else "—"}",
-                modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
-                    color = if (logged) Ink else Muted,
-                    fontSize = m.meal,
-                    fontWeight = if (logged) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                ),
-            )
+        Text("0", style = TextStyle(color = Muted, fontSize = 9.sp),
+            modifier = GlanceModifier.defaultWeight())
+        Text(fmtInt(dashboard.tintaKcal / 2), style = TextStyle(color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center),
+            modifier = GlanceModifier.defaultWeight())
+        Text(fmtInt(dashboard.tintaKcal), style = TextStyle(color = Muted, fontSize = 9.sp, textAlign = TextAlign.End),
+            modifier = GlanceModifier.defaultWeight())
+    }
+    Spacer(GlanceModifier.defaultWeight())
+    // Meals 2x2 filling the section (Sorin, 29 Dec): Mic dejun/Prânz,
+    // Gustare/Cină — dot matching bar segment, ✓ + kcal or empty state.
+    val names = listOf("Mic dejun", "Prânz", "Gustare", "Cină")
+    for (rowIdx in 0..1) {
+        if (rowIdx > 0) Spacer(GlanceModifier.defaultWeight())
+        Row(modifier = GlanceModifier.fillMaxWidth()) {
+            for (colIdx in 0..1) {
+                val i = rowIdx * 2 + colIdx
+                val meal = meals[i]
+                val logged = meal?.logata == true
+                Row(
+                    modifier = GlanceModifier.defaultWeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        GlanceModifier.size(9.dp)
+                            .background(if (logged) MealShades[i] else Track)
+                    ) {}
+                    Spacer(GlanceModifier.width(6.dp))
+                    Column {
+                        Text(
+                            names[i],
+                            style = TextStyle(color = Muted, fontSize = m.meal),
+                        )
+                        Text(
+                            if (logged) fmtInt(meal!!.kcal) else "0",
+                            style = TextStyle(
+                                color = if (logged) Ink else Muted,
+                                fontSize = (m.meal.value + 4).sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -310,17 +424,61 @@ private fun ProgressBar(
 ) {
     val clamped = fraction.coerceIn(0f, 1f)
     Box(
-        GlanceModifier.fillMaxWidth().height(height)
-            .background(Track).cornerRadius(height / 2)
+        GlanceModifier.fillMaxWidth().height(height).background(Track)
     ) {
         if (clamped > 0f) {
             Box(
-                GlanceModifier.width(maxOf((availableWidth.value * clamped).dp, height))
-                    .height(height)
-                    .background(color).cornerRadius(height / 2)
+                GlanceModifier.width((availableWidth.value * clamped).dp)
+                    .height(height).background(color)
             ) {}
         }
     }
+}
+
+/**
+ * Activities: NO boxes/chips/frames (Sorin, 29 Dec) — just small day
+ * labels and icons under them on the card, like an empty table with no
+ * visible cells. No activity = completely empty. Two icons fit per day.
+ * Today: orange bold day label only.
+ */
+
+/**
+ * Two activities same day: ONE cell split 50/50 on the diagonal "/"
+ * (Sorin, 29 Dec) — half of each emoji, clipped to opposite triangles,
+ * same cell size as a single icon. Rendered bitmap; Glance text can't.
+ */
+private fun splitIconBitmap(context: Context, a: String, b: String, sizeDp: Float): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val px = (sizeDp * density).toInt().coerceAtLeast(24)
+    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = px * 0.92f
+        textAlign = Paint.Align.CENTER
+    }
+    val baseline = px / 2f - (paint.descent() + paint.ascent()) / 2f
+    // Top-left triangle: first icon. Bottom-right: second. "/" diagonal.
+    canvas.save()
+    canvas.clipPath(Path().apply {
+        moveTo(0f, 0f); lineTo(px.toFloat(), 0f); lineTo(0f, px.toFloat()); close()
+    })
+    canvas.drawText(a, px / 2f, baseline, paint)
+    canvas.restore()
+    canvas.save()
+    canvas.clipPath(Path().apply {
+        moveTo(px.toFloat(), 0f); lineTo(px.toFloat(), px.toFloat()); lineTo(0f, px.toFloat()); close()
+    })
+    canvas.drawText(b, px / 2f, baseline, paint)
+    canvas.restore()
+    // Visible diagonal separator between the two halves.
+    val night = (context.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    canvas.drawLine(px.toFloat(), 0f, 0f, px.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (night) 0xFF171310.toInt() else 0xFFFFFFFF.toInt()
+        strokeWidth = 2.5f * density
+        strokeCap = Paint.Cap.ROUND
+    })
+    return bmp
 }
 
 @Composable
@@ -341,29 +499,28 @@ private fun ActivityBand(dashboard: Dashboard, m: Metrics) {
                         color = if (isToday) Orange else Muted,
                         fontSize = m.weekday,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
                     ),
                 )
-                Spacer(GlanceModifier.height(5.dp))
-                // Orange ring for today: outer disc + inset inner disc.
-                Box(
-                    modifier = GlanceModifier.size(m.circle)
-                        .background(if (isToday) Orange else Circle).cornerRadius(999.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = GlanceModifier.size(if (isToday) m.circle - 4.dp else m.circle)
-                            .background(Circle).cornerRadius(999.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (icons.isEmpty()) "·" else icons.joinToString(""),
-                            style = TextStyle(
-                                color = Muted,
-                                fontSize = if (icons.size > 1) m.iconDouble else m.icon,
-                                textAlign = TextAlign.Center,
-                            ),
-                        )
-                    }
+                Spacer(GlanceModifier.height(3.dp))
+                if (icons.isEmpty()) {
+                    // Completely empty: reserve the icon line height only.
+                    Spacer(GlanceModifier.height((m.icon.value + 6).dp))
+                } else if (icons.size == 1) {
+                    Text(
+                        icons[0],
+                        style = TextStyle(fontSize = m.icon, textAlign = TextAlign.Center),
+                    )
+                } else {
+                    // Diagonal 50/50 split, same cell size as single icon.
+                    val cell = (m.icon.value + 6).dp
+                    Image(
+                        provider = ImageProvider(
+                            splitIconBitmap(LocalContext.current, icons[0], icons[1], cell.value)
+                        ),
+                        contentDescription = icons.joinToString(" "),
+                        modifier = GlanceModifier.size(cell),
+                    )
                 }
             }
         }
@@ -377,16 +534,24 @@ private fun WidgetBody(
     configured: Boolean,
     stale: Boolean,
     error: String?,
+    loading: Boolean,
 ) {
     val size = LocalSize.current
     val m = metricsFor(size)
-    val innerWidth = size.width - 16.dp * 2 - m.sectionPadH * 2
+    val innerWidth = size.width - 8.dp * 2 - m.padH * 2
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .background(ImageProvider(R.drawable.bg_widget))
-            .padding(16.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
     ) {
-        Header(selected, dashboard, stale, m)
+        Header(selected, dashboard, stale, loading, m)
+        if (loading) {
+            Spacer(GlanceModifier.height(6.dp))
+            Box(
+                GlanceModifier.fillMaxWidth().height(3.dp)
+                    .background(Orange).cornerRadius(999.dp)
+            ) {}
+        }
         if (!configured || dashboard == null) {
             Spacer(GlanceModifier.defaultWeight())
             Column(
@@ -395,12 +560,13 @@ private fun WidgetBody(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    "KG Tracker",
-                    style = TextStyle(color = Orange, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                    if (loading) "…" else "KG Tracker",
+                    style = TextStyle(color = Orange, fontSize = 26.sp, fontWeight = FontWeight.Bold),
                 )
                 Spacer(GlanceModifier.height(6.dp))
                 Text(
-                    error ?: "Apasă pentru a introduce cheia și codul.",
+                    if (loading) "se încarcă ziua…"
+                    else error ?: "Apasă pentru a introduce cheia și codul.",
                     style = TextStyle(color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center),
                 )
             }
@@ -410,59 +576,73 @@ private fun WidgetBody(
 
         Spacer(GlanceModifier.height(m.gap + 2.dp))
 
-        // --- kg (weighted card: content centred in the stretched card) ---
-        Section(m, GlanceModifier.defaultWeight()) {
-            Spacer(GlanceModifier.defaultWeight())
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(modifier = GlanceModifier.defaultWeight()) {
+        // --- Row 1: kg, 1/6 — kg top-left, chart top-right, deltas row below ---
+        Column(
+            modifier = GlanceModifier.fillMaxWidth().height(m.kgH)
+                .background(Card).cornerRadius(20.dp)
+                .padding(horizontal = m.padH, vertical = 4.dp),
+        ) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = GlanceModifier.defaultWeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         dashboard.kg?.let { fmtKg(it) } ?: "—",
-                        style = TextStyle(
-                            color = Ink,
-                            fontSize = m.kg,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                        style = TextStyle(color = Ink, fontSize = m.kg, fontWeight = FontWeight.Bold),
                     )
-                    Spacer(GlanceModifier.width(5.dp))
-                    Text(
-                        "kg",
-                        style = TextStyle(color = Muted, fontSize = 17.sp),
-                    )
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text("kg", style = TextStyle(color = Muted, fontSize = 12.sp))
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    DeltaLine("7z", dashboard.trend7Delta, m)
-                    DeltaLine("ieri", dashboard.difIeri, m)
-                    DeltaLine("30z", dashboard.dif30, m)
+                val chartW = innerWidth * 0.46f
+                val chart = kgChartBitmap(
+                    LocalContext.current,
+                    dashboard.trend7.map { it.kg },
+                    chartW.value, m.chartH.value,
+                )
+                if (chart != null) {
+                    Image(
+                        provider = ImageProvider(chart),
+                        contentDescription = "trend kg 7 zile",
+                        modifier = GlanceModifier.width(chartW).height(m.chartH),
+                    )
                 }
             }
             Spacer(GlanceModifier.defaultWeight())
+            // One clear deltas row: 1d / 7d / 30d, spread, readable.
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                listOf(
+                    "1d" to dashboard.difIeri,
+                    "7d" to dashboard.trend7Delta,
+                    "30d" to dashboard.dif30,
+                ).forEach { (label, delta) ->
+                    Box(
+                        modifier = GlanceModifier.defaultWeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DeltaInline(label, delta, m)
+                    }
+                }
+            }
         }
 
         Spacer(GlanceModifier.height(m.gap))
 
-        // --- kcal ---
-        Section(m, GlanceModifier.defaultWeight()) {
+        // --- Row 2: kcal, 1/2 — hero, continuous bar + scale + legend ---
+        Section(m, GlanceModifier.fillMaxWidth().height(m.kcalH)) {
             val over = dashboard.kcal > dashboard.tintaKcal
-            Spacer(GlanceModifier.defaultWeight())
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(modifier = GlanceModifier.defaultWeight()) {
                     Text(
                         fmtInt(dashboard.kcal),
                         style = TextStyle(
                             color = if (over) Red else Green,
-                            fontSize = m.kcal,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = m.kcal, fontWeight = FontWeight.Bold,
                         ),
                     )
                     Text(
-                        " / ${fmtInt(dashboard.tintaKcal)} kcal",
-                        style = TextStyle(color = Muted, fontSize = 14.sp),
+                        " kcal",
+                        style = TextStyle(color = Muted, fontSize = 12.sp),
                     )
                 }
                 Text(
@@ -474,68 +654,69 @@ private fun WidgetBody(
                     ),
                 )
             }
-            Spacer(GlanceModifier.height(10.dp))
+            Spacer(GlanceModifier.height(8.dp))
             SegmentedBar(dashboard, innerWidth, m)
-            Spacer(GlanceModifier.defaultWeight())
         }
 
         Spacer(GlanceModifier.height(m.gap))
 
-        // --- protein + sleep ---
-        Section(m, GlanceModifier.defaultWeight()) {
+        // --- Row 3: protein | sleep, 1/6, 50/50 ---
+        Row(modifier = GlanceModifier.fillMaxWidth().height(m.protSleepH)) {
             val protOk = dashboard.proteine >= dashboard.tintaProt
-            Spacer(GlanceModifier.defaultWeight())
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(modifier = GlanceModifier.defaultWeight()) {
+            val halfInner = (size.width - 16.dp - m.gap) / 2 - m.padH * 2
+            // Protein (Sorin, 29 Dec): above bar left=current coloured,
+            // right=remaining grey; under bar just "200 g". Nothing else.
+            Section(m, GlanceModifier.defaultWeight().height(m.protSleepH)) {
+                Spacer(GlanceModifier.defaultWeight())
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         fmtKg(dashboard.proteine),
                         style = TextStyle(
                             color = if (protOk) Green else Orange,
                             fontSize = m.prot, fontWeight = FontWeight.Bold,
                         ),
+                        modifier = GlanceModifier.defaultWeight(),
                     )
                     Text(
-                        " / ${dashboard.tintaProt} g",
-                        style = TextStyle(color = Muted, fontSize = 13.sp),
+                        if (protOk) "✓" else fmtKg(dashboard.tintaProt - dashboard.proteine),
+                        style = TextStyle(color = Muted, fontSize = 11.sp),
                     )
                 }
-                Text(
-                    if (protOk) "✓" else "${fmtKg(dashboard.tintaProt - dashboard.proteine)} g rămase",
-                    style = TextStyle(
-                        color = if (protOk) Green else Orange,
-                        fontSize = m.kcalSide, fontWeight = FontWeight.Bold,
-                    ),
+                Spacer(GlanceModifier.height(5.dp))
+                ProgressBar(
+                    (dashboard.proteine / dashboard.tintaProt).toFloat(),
+                    if (protOk) Green else Orange,
+                    halfInner,
+                    height = 6.dp,
                 )
-            }
-            Spacer(GlanceModifier.height(8.dp))
-            ProgressBar(
-                (dashboard.proteine / dashboard.tintaProt).toFloat(),
-                if (protOk) Green else Orange,
-                innerWidth,
-                height = m.barH * 2 / 3,
-            )
-            Spacer(GlanceModifier.defaultWeight())
-            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                Spacer(GlanceModifier.height(4.dp))
                 Text(
-                    "🌙 ${fmtSleep(dashboard.somnAziMin)}",
-                    modifier = GlanceModifier.defaultWeight(),
+                    "${dashboard.tintaProt}g proteine",
+                    style = TextStyle(color = Muted, fontSize = 11.sp),
+                )
+                Spacer(GlanceModifier.defaultWeight())
+            }
+            Spacer(GlanceModifier.width(m.gap))
+            // Sleep: same clean structure — duration prominent, media grey.
+            Section(m, GlanceModifier.defaultWeight().height(m.protSleepH)) {
+                Spacer(GlanceModifier.defaultWeight())
+                Text(
+                    "🌙 ${fmtSleepHalf(dashboard.somnAziMin)}",
                     style = TextStyle(color = Ink, fontSize = m.sleep, fontWeight = FontWeight.Bold),
                 )
+                Spacer(GlanceModifier.height(9.dp))
                 Text(
-                    "media 7z ${fmtSleep(dashboard.somnMedia7Min)}",
-                    style = TextStyle(color = Muted, fontSize = 12.sp),
+                    "media ${fmtSleepHalf(dashboard.somnMedia7Min)}",
+                    style = TextStyle(color = Muted, fontSize = 11.sp),
                 )
+                Spacer(GlanceModifier.defaultWeight())
             }
-            Spacer(GlanceModifier.defaultWeight())
         }
 
         Spacer(GlanceModifier.height(m.gap))
 
-        // --- activity ---
-        Section(m, GlanceModifier.defaultWeight()) {
+        // --- Row 4: activities 7 days, 1/6, small square chips ---
+        Section(m, GlanceModifier.fillMaxWidth().height(m.actH)) {
             Spacer(GlanceModifier.defaultWeight())
             ActivityBand(dashboard, m)
             Spacer(GlanceModifier.defaultWeight())
