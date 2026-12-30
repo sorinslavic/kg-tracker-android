@@ -18,42 +18,32 @@
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html { font-size: calc(100vmin / 29); }
 
-  /* ===== THEME VARIABLES — background shade swap = edit these lines ===== */
-  body.dark {                              /* "4 Grafit" */
-    --bg1:#101012; --bg2:#101012;
-    --card:#1c1c1f; --card-border:rgba(255,255,255,.08);
-    --text:#ffffff; --muted:rgba(255,255,255,.55);
-    --track:#2b2b2f; --cell:#2b2b2f; --today:#f6b921; --today-text:#1c1503;
-    --grn:#4ade80; --red:#f87171; --btn:rgba(255,255,255,.07);
-    --shadow:0 3px 12px rgba(0,0,0,.5);
-    --chart:#f5a623; --chart-fill:rgba(245,166,35,.20);
-    --protein:#f4f4f5;
-    --meal-mic:#f6d365; --meal-pranz:#f5a623; --meal-gustari:#f06423; --meal-cina:#8a6d7b;
+  /* ===== THEME VARIABLES — Claude's exact palettes (Sorin, 30 Dec 2026) ===== */
+  body.dark {                              /* 4 Grafit */
+    --bg:#121212; --card:#1d1d1f; --txt:#fafafa; --mut:#a1a1a6;
+    --track:#2d2d30; --bar:#3a3a3e; --ink:#121212;
+    --md:#ffe08a; --pr:#ffb03a; --gu:#ff7a2f; --ci:#d0506a;
+    --prot:#e8e8ed; --kg:#ffb03a; --bun:#6fdc8c; --rau:#ff8078;
   }
-  body.light {                             /* "6 Zăpadă" */
-    --bg1:#eef2f7; --bg2:#eef2f7;
-    --card:#ffffff; --card-border:#dde5ee;
-    --text:#16202e; --muted:rgba(22,32,46,.55);
-    --track:#e3e9f1; --cell:#e6ecf3; --today:#2563eb; --today-text:#ffffff;
-    --grn:#16a34a; --red:#dc2626; --btn:#ffffff;
-    --shadow:0 3px 12px rgba(30,50,80,.10);
-    --chart:#2563eb; --chart-fill:rgba(37,99,235,.14);
-    --protein:#14b8a6;
-    --meal-mic:#f2b705; --meal-pranz:#f5820b; --meal-gustari:#ef4444; --meal-cina:#c4a3b8;
+  body.light {                             /* 6 Zăpadă */
+    --bg:#edf2f9; --card:#ffffff; --txt:#152238; --mut:#5f6f88;
+    --track:#dbe4f0; --bar:#d5e0ef; --ink:#ffffff;
+    --md:#f2b632; --pr:#f0803c; --gu:#e0506a; --ci:#8a5be0;
+    --prot:#109a8c; --kg:#2f6fe0; --bun:#138a5a; --rau:#cf3d48;
   }
-  html, body { background:#101012; }
+  html, body { background:var(--bg, #121212); }
   body { font-family: Roboto, "Segoe UI", system-ui, sans-serif; width:100vw; height:100vh; overflow:hidden; }
   #root {
     width:100%; height:100%; display:grid;
     grid-template-rows: 0.42fr 2.72fr 1.68fr 1.6fr;
     gap:.55rem; padding:.5rem; border-radius:1.6rem; overflow:hidden; position:relative;
-    background:linear-gradient(165deg,var(--bg1),var(--bg2)); color:var(--text);
+    background:var(--bg); color:var(--txt);
   }
   .card { border-radius:1.35rem; padding:.8rem .95rem; min-height:0; overflow:hidden;
-          background:var(--card); border:2px solid var(--card-border); box-shadow:var(--shadow);
+          background:var(--card); border:2px solid var(--track); box-shadow:0 3px 12px color-mix(in srgb, var(--txt) 14%, transparent);
           display:flex; flex-direction:column; justify-content:center; }
-  .muted { color:var(--muted); }
-  .grn { color:var(--grn); } .red { color:var(--red); }
+  .muted { color:var(--mut); }
+  .grn { color:var(--bun); } .red { color:var(--rau); }
   .gry { opacity:.4; }
 
   /* header — columns synced with TapZones.kt */
@@ -61,13 +51,13 @@
   .hbtn { justify-self:center; width:2.7rem; height:2.7rem; border-radius:50%;
           display:flex; align-items:center; justify-content:center;
           font-size:1.45rem; font-weight:800;
-          background:var(--btn); border:2px solid var(--card-border); color:var(--text); }
+          background:var(--card); border:2px solid var(--track); color:var(--txt); }
   .hbtn.off { opacity:.28; }
   #datebox { padding-left:.2rem; min-width:0; }
   #datelbl { font-size:1.38rem; font-weight:700; white-space:nowrap; }
-  #ts { font-size:.92rem; color:var(--muted); white-space:nowrap; }
+  #ts { font-size:.92rem; color:var(--mut); white-space:nowrap; }
   #loadbar { position:absolute; top:0; left:0; height:.28rem; width:38%;
-             background:#f5a623; border-radius:0 0 .3rem 0; display:none; z-index:5; }
+             background:var(--kg); border-radius:0 0 .3rem 0; display:none; z-index:5; }
   body.loading #loadbar { display:block; }
 
   /* top: ring + meals */
@@ -77,45 +67,45 @@
   #ringcenter { position:absolute; inset:0; display:flex; flex-direction:column;
                 align-items:center; justify-content:center; text-align:center; }
   #remainval { font-size:3.4rem; font-weight:900; line-height:1; }
-  #remainval.over { color:var(--red); }
-  #remainlbl { font-size:.98rem; font-weight:600; color:var(--muted); margin-top:.25rem; }
+  #remainval.over { color:var(--rau); }
+  #remainlbl { font-size:.98rem; font-weight:600; color:var(--mut); margin-top:.25rem; }
   #mealcol { padding-left:.7rem; }
   .mrow { display:flex; align-items:center; font-size:1.22rem; font-weight:600;
           padding:.42rem 0; white-space:nowrap; }
   .mrow .dot { width:.78rem; height:.78rem; border-radius:50%; margin-right:.55rem; flex:none; }
   .mrow .v { margin-left:auto; font-size:1.5rem; font-weight:900; }
   .mrow.zero { opacity:.4; }
-  #pdivider { border-top:2px solid var(--card-border); margin:.35rem 0; }
-  #prow .v small { font-size:.95rem; font-weight:600; color:var(--muted); }
+  #pdivider { border-top:2px solid var(--track); margin:.35rem 0; }
+  #prow .v small { font-size:.95rem; font-weight:600; color:var(--mut); }
 
   /* weight */
   #kgtop { display:flex; align-items:flex-start; }
   #kgleft { width:44%; }
   #kgval { font-size:2.7rem; font-weight:900; line-height:1.05; }
-  #kgval small { font-size:1.1rem; font-weight:600; color:var(--muted); }
-  #kgdate { font-size:.98rem; color:var(--muted); font-weight:600; margin-top:.2rem; }
+  #kgval small { font-size:1.1rem; font-weight:600; color:var(--mut); }
+  #kgdate { font-size:.98rem; color:var(--mut); font-weight:600; margin-top:.2rem; }
   #deltas { width:56%; display:grid; grid-template-columns:1fr 1fr 1fr; text-align:right; }
   #deltas .dv { font-size:1.55rem; font-weight:900; line-height:1.1; }
-  #deltas .dl2 { font-size:.95rem; font-weight:600; color:var(--muted); }
+  #deltas .dl2 { font-size:.95rem; font-weight:600; color:var(--mut); }
   #chart { width:100%; flex:1; min-height:2.6rem; margin-top:.35rem; }
 
   /* sleep + movement, 7 days */
   #sleephead { display:flex; justify-content:space-between; align-items:baseline; }
   #sleepbig { font-size:2.15rem; font-weight:900; line-height:1.05; }
-  #sleepbig small { font-size:1.05rem; font-weight:700; color:var(--muted); }
-  #sleepavg { font-size:1.05rem; font-weight:600; color:var(--muted); white-space:nowrap; }
+  #sleepbig small { font-size:1.05rem; font-weight:700; color:var(--mut); }
+  #sleepavg { font-size:1.05rem; font-weight:600; color:var(--mut); white-space:nowrap; }
   #week { display:grid; grid-template-columns:repeat(7,1fr); gap:.4rem;
           flex:1; min-height:0; margin-top:.45rem; }
   .wday { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-height:0; }
   .wicon { height:2.1rem; display:flex; align-items:flex-end; justify-content:center;
            font-size:1.6rem; line-height:1; }
   .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:flex-end; }
-  .wbar { width:100%; border-radius:.75rem; background:var(--cell);
+  .wbar { width:100%; border-radius:.75rem; background:var(--bar);
           display:flex; align-items:flex-end; justify-content:center;
           padding-bottom:.35rem; font-size:1.05rem; font-weight:800; min-height:1.9rem; }
-  .wbar.today { background:var(--today); color:var(--today-text); }
-  .wday .dl { font-size:1rem; font-weight:700; color:var(--muted); margin-top:.3rem; }
-  .wday .dl.today { color:var(--text); }
+  .wbar.today { background:var(--kg); color:var(--ink); }
+  .wday .dl { font-size:1rem; font-weight:700; color:var(--mut); margin-top:.3rem; }
+  .wday .dl.today { color:var(--txt); }
   .split { position:relative; width:2.2rem; height:2.2rem; }
   .split span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
                 font-size:1.5rem; line-height:1; }
@@ -123,7 +113,7 @@
   .split .b { clip-path:polygon(100% 0,100% 100%,0 100%); }
   .split::after { content:""; position:absolute; inset:0;
     background:linear-gradient(to top right, transparent calc(50% - .08rem),
-      #ffffff calc(50% - .08rem), #ffffff calc(50% + .08rem), transparent calc(50% + .08rem)); }
+      var(--card) calc(50% - .08rem), var(--card) calc(50% + .08rem), transparent calc(50% + .08rem)); }
 
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
          text-align:center; padding:2rem; font-size:1.15rem; font-weight:600; z-index:6; }
@@ -172,10 +162,10 @@
 <script>
 "use strict";
 var MEALS = [
-  { key:"mic_dejun", name:"Mic dejun", color:"--meal-mic" },
-  { key:"pranz",     name:"Prânz",     color:"--meal-pranz" },
-  { key:"gustari",   name:"Gustări",   color:"--meal-gustari" },
-  { key:"cina",      name:"Cină",      color:"--meal-cina" }
+  { key:"mic_dejun", name:"Mic dejun", color:"--md" },
+  { key:"pranz",     name:"Prânz",     color:"--pr" },
+  { key:"gustari",   name:"Gustări",   color:"--gu" },
+  { key:"cina",      name:"Cină",      color:"--ci" }
 ];
 var DAYS = ["Du","Lu","Ma","Mi","Jo","Vi","Sâ"];
 var MONTHS = ["ian","feb","mar","apr","mai","iun","iul","aug","sep","oct","noi","dec"];
@@ -309,7 +299,7 @@ function computeDashboard(dump, selStr){
 
 /* Double ring: outer = meal segments of kcal target, inner = protein. */
 function ringSvg(byKey, tinta, prot, tintaP){
-  var track = cssVar("--track") || "#33363e";
+  var track = cssVar("--track");
   var Ro = 84, Ri = 61, Co = 2*Math.PI*Ro, Ci = 2*Math.PI*Ri;
   var s = '<g transform="rotate(-90 100 100)">';
   s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + track
@@ -321,7 +311,7 @@ function ringSvg(byKey, tinta, prot, tintaP){
     var frac = Math.min(k, tinta) / tinta;
     if (frac > 0) {
       var len = Math.max(0, frac * Co - gap);
-      s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + (cssVar(m.color) || '#f5a623')
+      s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + cssVar(m.color)
          + '" stroke-width="17" stroke-dasharray="' + len.toFixed(1) + ' ' + Co.toFixed(1)
          + '" stroke-dashoffset="' + (-acc * Co).toFixed(1) + '"/>';
     }
@@ -332,7 +322,7 @@ function ringSvg(byKey, tinta, prot, tintaP){
   var pf = Math.min(1, prot / tintaP);
   if (pf > 0) {
     s += '<circle cx="100" cy="100" r="' + Ri + '" fill="none" stroke="'
-       + (prot >= tintaP ? (cssVar("--grn") || "#4ade80") : (cssVar("--protein") || "#f4f4f5")) + '" stroke-width="11" stroke-linecap="round"'
+       + (prot >= tintaP ? (cssVar("--bun")) : (cssVar("--prot"))) + '" stroke-width="11" stroke-linecap="round"'
        + ' stroke-dasharray="' + (pf * Ci).toFixed(1) + ' ' + Ci.toFixed(1) + '"/>';
   }
   return s + '</g>';
@@ -377,7 +367,7 @@ function render(p){
     el("remainval").className = ""; el("remainval").innerHTML = '<span class="gry">…</span>';
     el("remainlbl").textContent = "kcal rămase";
     el("mealrows").innerHTML = mealRowsHtml({});
-    el("prow").innerHTML = '<span class="dot" style="background:var(--protein)"></span>'
+    el("prow").innerHTML = '<span class="dot" style="background:var(--prot)"></span>'
       + '<span class="v">— <small>/ 200 g</small></span>';
     el("kgval").innerHTML = '— <small>kg</small>'; el("kgdate").textContent = "";
     el("chart").innerHTML = "";
@@ -401,7 +391,7 @@ function render(p){
   el("remainlbl").textContent = over ? "kcal peste" : "kcal rămase";
   el("mealrows").innerHTML = mealRowsHtml(byKey);
   el("prow").innerHTML = '<span class="dot" style="background:'
-    + (prot >= tintaP ? (cssVar("--grn") || "#4ade80") : (cssVar("--protein") || "#f4f4f5")) + '"></span>'
+    + (prot >= tintaP ? (cssVar("--bun")) : (cssVar("--prot"))) + '"></span>'
     + '<span class="v">' + fmtKg(prot) + ' <small>/ ' + tintaP + ' g</small></span>';
 
   /* weight + deltas + area sparkline */
@@ -426,8 +416,8 @@ function render(p){
     });
     var line = xy.map(function(c){ return c[0].toFixed(1)+","+c[1].toFixed(1); }).join(" ");
     var last = xy[xy.length-1];
-    var chart = cssVar("--chart") || "#6ea8ff";
-    var fill = cssVar("--chart-fill") || "rgba(110,168,255,.18)";
+    var chart = cssVar("--kg");
+    var fill = "color-mix(in srgb, " + chart + " 20%, transparent)";
     svg = '<polygon points="1,40 ' + line + ' 98,40" fill="' + fill + '"/>'
         + '<polyline points="' + line + '" fill="none" stroke="' + chart
         + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"'
