@@ -132,13 +132,24 @@ object Refresher {
                 )
                 FallbackDashboard.draw(payload, w, h, dark)
             }
-            val sent = runCatching {
+            val delivery = runCatching {
                 manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
                     setViewVisibility(R.id.widget_placeholder, android.view.View.GONE)
                     setViewVisibility(R.id.widget_image, android.view.View.VISIBLE)
                     setImageViewBitmap(R.id.widget_image, bitmap)
                 })
-            }.isSuccess
+            }
+            val sent = delivery.isSuccess
+            // Delivery result into the diagnostic line: rendering OK but a
+            // black widget means delivery/display failed, and that must be
+            // visible instead of swallowed by runCatching.
+            Prefs.setRenderStatus(
+                context,
+                (Prefs.renderStatus(context)?.substringAfter(" · ") ?: "randare") +
+                    " · livrare=" + (if (sent) "OK" else
+                        "EȘEC ${delivery.exceptionOrNull()?.javaClass?.simpleName}") +
+                    " · widgeturi=${ids.size} id=$id",
+            )
             if (!sent) {
                 // Binder refused it (shouldn't happen within budget):
                 // retry once at half size instead of leaving a black box.
