@@ -11,8 +11,8 @@ android {
         applicationId = "ro.sorin.kgtracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.1"
+        versionCode = 6
+        versionName = "2.2"
     }
     signingConfigs {
         // Persistent local key so updates install over the previous version.

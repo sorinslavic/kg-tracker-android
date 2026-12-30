@@ -74,7 +74,13 @@ object Refresher {
     fun showPlaceholder(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         for (id in widgetIds(context)) {
-            runCatching { manager.updateAppWidget(id, buildRemoteViews(context, id)) }
+            runCatching {
+                manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                    // Bright placeholder text only; no bitmap can cover it.
+                    setViewVisibility(R.id.widget_image, android.view.View.GONE)
+                    setViewVisibility(R.id.widget_placeholder, android.view.View.VISIBLE)
+                })
+            }
         }
     }
 
@@ -108,9 +114,28 @@ object Refresher {
         val manager = AppWidgetManager.getInstance(context)
         for (id in ids) {
             val (w, h) = bitmapSize(context, manager.getAppWidgetOptions(id))
-            val bitmap = Renderer.render(context, html, payload, w, h) ?: continue
+            val dark = isDark(context)
+            val result = Renderer.render(context, html, payload, w, h, dark)
+            val bitmap = if (result.usable) {
+                Prefs.setRenderStatus(
+                    context,
+                    "OK · HTML ${w}x$h · ready=${result.readyFired} · " +
+                        "negru=${(result.blackRatio * 100).toInt()}%",
+                )
+                result.bitmap!!
+            } else {
+                // NEVER send a black bitmap: native-drawn dashboard instead.
+                Prefs.setRenderStatus(
+                    context,
+                    "REZERVĂ nativă · HTML neutilizabil · ready=${result.readyFired} · " +
+                        "negru=${(result.blackRatio * 100).toInt()}% · ${result.error ?: ""}",
+                )
+                FallbackDashboard.draw(payload, w, h, dark)
+            }
             val sent = runCatching {
                 manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                    setViewVisibility(R.id.widget_placeholder, android.view.View.GONE)
+                    setViewVisibility(R.id.widget_image, android.view.View.VISIBLE)
                     setImageViewBitmap(R.id.widget_image, bitmap)
                 })
             }.isSuccess
@@ -122,6 +147,8 @@ object Refresher {
                     (bitmap.height / 2).coerceAtLeast(1), true)
                 runCatching {
                     manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                        setViewVisibility(R.id.widget_placeholder, android.view.View.GONE)
+                        setViewVisibility(R.id.widget_image, android.view.View.VISIBLE)
                         setImageViewBitmap(R.id.widget_image, small)
                     })
                 }

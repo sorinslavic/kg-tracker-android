@@ -110,4 +110,22 @@ object Prefs {
     fun markStale(context: Context, error: String) {
         cache(context).edit().putBoolean("stale", true).putString("error", error).apply()
     }
+
+    // --- last widget render status, shown in the app so failures are visible ---
+    fun setRenderStatus(context: Context, status: String) {
+        cache(context).edit()
+            .putString("render_status", status)
+            .putLong("render_status_at", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun renderStatus(context: Context): String? {
+        val c = cache(context)
+        val s = c.getString("render_status", null) ?: return null
+        val at = c.getLong("render_status_at", 0L)
+        if (at == 0L) return s
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+            .format(java.util.Date(at))
+        return "$time · $s"
+    }
 }

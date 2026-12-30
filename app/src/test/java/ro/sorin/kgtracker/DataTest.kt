@@ -17,6 +17,7 @@ import ro.sorin.kgtracker.widget.Nav
 import ro.sorin.kgtracker.widget.TapZones
 import ro.sorin.kgtracker.widget.HtmlSource
 import ro.sorin.kgtracker.widget.BitmapBudget
+import ro.sorin.kgtracker.widget.RenderCheck
 import ro.sorin.kgtracker.data.buildRenderPayload
 import org.json.JSONObject
 import java.time.LocalDate
@@ -180,5 +181,20 @@ class DataTest {
         assertTrue(ratio in 1.45..1.65)
         // Small sizes pass through untouched.
         assertEquals(360 to 560, BitmapBudget.capSize(360, 560))
+    }
+
+    @Test fun blackRenderDetection() {
+        // v2.1 regression: WebView draw produced a pure-black bitmap that
+        // covered the placeholder. It must be detected and never sent.
+        val black = IntArray(576) { 0xFF000000.toInt() }
+        assertTrue(RenderCheck.isBlack(black))
+        val light = IntArray(576) { 0xFFFFF6EA.toInt() }
+        assertTrue(!RenderCheck.isBlack(light))
+        // Dark theme page (#1d1712 bg + cards) is NOT "black".
+        val dark = IntArray(576) { i ->
+            if (i % 3 == 0) 0xFF261E18.toInt() else 0xFF1D1712.toInt()
+        }
+        assertTrue(!RenderCheck.isBlack(dark))
+        assertTrue(RenderCheck.isBlack(IntArray(0)))
     }
 }

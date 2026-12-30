@@ -250,6 +250,22 @@ private fun SettingsScreen() {
                         }
                     },
                 ) { Text("Adaugă widgetul") }
+                var renderStatus by remember { mutableStateOf(Prefs.renderStatus(context)) }
+                Text(
+                    "Stare randare widget: " + (renderStatus ?: "încă nicio randare"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    onClick = {
+                        scope.launch {
+                            Refresher.renderAll(context, loading = true)
+                            Refresher.refresh(context, Prefs.selectedDate(context))
+                            renderStatus = Prefs.renderStatus(context)
+                        }
+                    },
+                ) { Text("Re-randează widgetul acum") }
             }
         }
 

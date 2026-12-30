@@ -4,22 +4,25 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_widget">
-    <!-- Placeholder visible until the first rendered bitmap lands, and
-         whenever rendering fails: never a black "couldn't add" box. -->
+    android:background="#FFF3E0">
+    <!-- BRIGHT placeholder, ImageView starts GONE: never a black box,
+         even before the first render or if rendering fails entirely. -->
     <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:text="KG Tracker\nse încarcă…"
+        android:id="@+id/widget_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:gravity="center"
-        android:textSize="18sp"
-        android:textColor="#F97316" />
+        android:text="KG Tracker\nse încarcă…"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:textColor="#9A3412"
+        android:background="#FFF3E0" />
     <ImageView
         android:id="@+id/widget_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="fitXY"
+        android:visibility="gone"
         android:contentDescription="KG Tracker" />
     <LinearLayout
         android:layout_width="match_parent"

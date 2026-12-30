@@ -9,34 +9,50 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Outcome of one render attempt, surfaced in the app settings screen. */
+data class RenderResult(
+    val bitmap: Bitmap?,
+    val readyFired: Boolean,
+    val blackRatio: Double,
+    val error: String?,
+) {
+    val usable: Boolean get() = bitmap != null && blackRatio <= 0.92
+}
+
 /**
  * Renders the hosted HTML page to a Bitmap with an offscreen WebView.
  *
- * Reliability pattern: a single WebView owned on the main thread, renders
- * serialised through a mutex, exact measure/layout at the widget's pixel
- * size, data injected via evaluateJavascript("render(payload)"), and the
- * page signals completion through the KG.ready() JS bridge. A timeout
- * draws whatever is there rather than leaving the widget blank.
+ * v2.2 hardening after the widget showed pure black on Sorin's Samsung:
+ * the page body is opaque, but an unattached WebView can draw a black
+ * frame if the compositor hasn't produced one yet. So: opaque theme
+ * background filled into the bitmap BEFORE draw (worst case is a themed
+ * blank, never black), longer settle after KG.ready, pixel sampling to
+ * detect a black frame, and one retry with an even longer settle. The
+ * caller falls back to a native-drawn dashboard if still unusable —
+ * a black bitmap is never sent to the launcher.
  */
 object Renderer {
     private val mutex = Mutex()
     private var webView: WebView? = null
     private var pending: CompletableDeferred<Unit>? = null
     private val main = Handler(Looper.getMainLooper())
+    @Volatile private var lastWebError: String? = null
 
     private class Bridge {
         @JavascriptInterface
         fun ready() {
-            // Small settle delay so emoji/fonts paint before we snapshot.
             main.postDelayed({ pending?.complete(Unit) }, 60)
         }
     }
@@ -45,7 +61,6 @@ object Renderer {
     private fun obtain(context: Context): WebView {
         webView?.let { return it }
         val wv = WebView(context.applicationContext).apply {
-            setBackgroundColor(Color.TRANSPARENT)
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false
@@ -55,53 +70,100 @@ object Renderer {
             setInitialScale(100)
             isHorizontalScrollBarEnabled = false
             isVerticalScrollBarEnabled = false
+            visibility = View.VISIBLE
             addJavascriptInterface(Bridge(), "KG")
         }
         webView = wv
         return wv
     }
 
-    /**
-     * Renders [html] with [payloadJson] at [widthPx]x[heightPx].
-     * Returns null only if the WebView itself fails.
-     */
+    private fun samplePixels(bitmap: Bitmap): IntArray {
+        val stepX = (bitmap.width / 24).coerceAtLeast(1)
+        val stepY = (bitmap.height / 24).coerceAtLeast(1)
+        val out = ArrayList<Int>(600)
+        var y = stepY / 2
+        while (y < bitmap.height) {
+            var x = stepX / 2
+            while (x < bitmap.width) {
+                out.add(bitmap.getPixel(x, y))
+                x += stepX
+            }
+            y += stepY
+        }
+        return out.toIntArray()
+    }
+
     suspend fun render(
         context: Context,
         html: String,
         payloadJson: String,
         widthPx: Int,
         heightPx: Int,
-    ): Bitmap? = mutex.withLock {
+        darkTheme: Boolean,
+    ): RenderResult = mutex.withLock {
         withContext(Dispatchers.Main) {
-            runCatching {
-                val wv = obtain(context)
-                val done = CompletableDeferred<Unit>()
-                pending = done
-                val safePayload = payloadJson.replace("</", "<\\/")
-                wv.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        view.evaluateJavascript("render($safePayload)", null)
-                    }
+            var result = attempt(context, html, payloadJson, widthPx, heightPx, darkTheme, settleMs = 350)
+            if (!result.usable) {
+                // One retry: fresh load, much longer settle for the compositor.
+                result = attempt(context, html, payloadJson, widthPx, heightPx, darkTheme, settleMs = 1_200)
+            }
+            result
+        }
+    }
+
+    private suspend fun attempt(
+        context: Context,
+        html: String,
+        payloadJson: String,
+        widthPx: Int,
+        heightPx: Int,
+        darkTheme: Boolean,
+        settleMs: Long,
+    ): RenderResult {
+        lastWebError = null
+        return runCatching {
+            val wv = obtain(context)
+            val bg = if (darkTheme) Color.rgb(0x1d, 0x17, 0x12) else Color.rgb(0xff, 0xf6, 0xea)
+            wv.setBackgroundColor(bg)
+            wv.onResume()
+            wv.resumeTimers()
+            val done = CompletableDeferred<Unit>()
+            pending = done
+            val safePayload = payloadJson.replace("</", "<\\/")
+            wv.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    view.evaluateJavascript("render($safePayload)", null)
                 }
-                wv.measure(
-                    View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
-                )
-                wv.layout(0, 0, widthPx, heightPx)
-                wv.loadDataWithBaseURL(HtmlSource.PAGE_URL, html, "text/html", "utf-8", null)
-                withTimeoutOrNull(4_000) { done.await() }
-                // Final layout pass in case content changed intrinsic size.
-                wv.measure(
-                    View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
-                )
-                wv.layout(0, 0, widthPx, heightPx)
-                // RGB_565: page is opaque, halves the Binder parcel vs ARGB_8888.
-                val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.RGB_565)
-                wv.draw(Canvas(bitmap))
-                pending = null
-                bitmap
-            }.getOrNull()
+                override fun onReceivedError(
+                    view: WebView, request: WebResourceRequest?, error: WebResourceError?,
+                ) {
+                    lastWebError = "WebView: ${error?.description}"
+                }
+            }
+            wv.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+            )
+            wv.layout(0, 0, widthPx, heightPx)
+            wv.loadDataWithBaseURL(HtmlSource.PAGE_URL, html, "text/html", "utf-8", null)
+            val ready = withTimeoutOrNull(4_000) { done.await() } != null
+            delay(settleMs)
+            wv.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+            )
+            wv.layout(0, 0, widthPx, heightPx)
+            wv.invalidate()
+            delay(80)
+            val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.RGB_565)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(bg) // never black, even if the page didn't paint
+            wv.draw(canvas)
+            pending = null
+            RenderResult(bitmap, ready, RenderCheck.blackRatio(samplePixels(bitmap)), lastWebError)
+        }.getOrElse { e ->
+            pending = null
+            RenderResult(null, false, 1.0, "Renderer: ${e.message}")
         }
     }
 }
