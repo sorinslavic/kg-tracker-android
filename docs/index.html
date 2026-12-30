@@ -24,12 +24,14 @@
     --track:#2d2d30; --bar:#3a3a3e; --ink:#121212;
     --md:#ffe08a; --pr:#ffb03a; --gu:#ff7a2f; --ci:#d0506a;
     --prot:#e8e8ed; --kg:#ffb03a; --bun:#6fdc8c; --rau:#ff8078;
+    --act:#c9f2dd; --actink:#14532d;
   }
   body.light {                             /* 6 Zăpadă */
     --bg:#edf2f9; --card:#ffffff; --txt:#152238; --mut:#5f6f88;
     --track:#dbe4f0; --bar:#d5e0ef; --ink:#ffffff;
     --md:#f2b632; --pr:#f0803c; --gu:#e0506a; --ci:#8a5be0;
     --prot:#109a8c; --kg:#2f6fe0; --bun:#138a5a; --rau:#cf3d48;
+    --act:#109a8c; --actink:#ffffff;
   }
   html, body { background:var(--bg, #121212); }
   body { font-family: Roboto, "Segoe UI", system-ui, sans-serif; width:100vw; height:100vh; overflow:hidden; }
@@ -72,7 +74,7 @@
   #mealcol { padding-left:.7rem; }
   .mrow { display:flex; align-items:center; font-size:1.22rem; font-weight:600;
           padding:.42rem 0; white-space:nowrap; }
-  .mrow .dot { width:.78rem; height:.78rem; border-radius:50%; margin-right:.55rem; flex:none; }
+  .mrow .dot { width:.34rem; height:1.2rem; border-radius:.2rem; margin-right:.6rem; flex:none; }
   .mrow .v { margin-left:auto; font-size:1.5rem; font-weight:900; }
   .mrow.zero { opacity:.4; }
   #pdivider { border-top:2px solid var(--track); margin:.35rem 0; }
@@ -91,29 +93,26 @@
 
   /* sleep + movement, 7 days */
   #sleephead { display:flex; justify-content:space-between; align-items:baseline; }
-  #sleepbig { font-size:2.15rem; font-weight:900; line-height:1.05; }
-  #sleepbig small { font-size:1.05rem; font-weight:700; color:var(--mut); }
-  #sleepavg { font-size:1.05rem; font-weight:600; color:var(--mut); white-space:nowrap; }
+  #sleeplbl { font-size:1.05rem; font-weight:600; color:var(--mut); }
+  #sleepright { font-size:1.1rem; font-weight:800; white-space:nowrap; }
+  #sleepright small { font-weight:600; color:var(--mut); }
   #week { display:grid; grid-template-columns:repeat(7,1fr); gap:.4rem;
-          flex:1; min-height:0; margin-top:.45rem; }
+          flex:1; min-height:0; margin-top:.3rem; }
   .wday { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-height:0; }
-  .wicon { height:2.1rem; display:flex; align-items:flex-end; justify-content:center;
-           font-size:1.6rem; line-height:1; }
-  .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:flex-end; }
-  .wbar { width:100%; border-radius:.75rem; background:var(--bar);
-          display:flex; align-items:flex-end; justify-content:center;
-          padding-bottom:.35rem; font-size:1.05rem; font-weight:800; min-height:1.9rem; }
-  .wbar.today { background:var(--kg); color:var(--ink); }
-  .wday .dl { font-size:1rem; font-weight:700; color:var(--mut); margin-top:.3rem; }
-  .wday .dl.today { color:var(--txt); }
-  .split { position:relative; width:2.2rem; height:2.2rem; }
-  .split span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-                font-size:1.5rem; line-height:1; }
-  .split .a { clip-path:polygon(0 0,100% 0,0 100%); }
-  .split .b { clip-path:polygon(100% 0,100% 100%,0 100%); }
-  .split::after { content:""; position:absolute; inset:0;
-    background:linear-gradient(to top right, transparent calc(50% - .08rem),
-      var(--card) calc(50% - .08rem), var(--card) calc(50% + .08rem), transparent calc(50% + .08rem)); }
+  .wicon { height:2.15rem; display:flex; align-items:flex-end; justify-content:center; gap:.18rem; }
+  .act { width:1.95rem; height:1.95rem; border-radius:50%; flex:none;
+         background:var(--act); color:var(--actink);
+         display:flex; align-items:center; justify-content:center; }
+  .act svg { width:1.25rem; height:1.25rem; display:block; }
+  .act.sm { width:1.5rem; height:1.5rem; }
+  .act.sm svg { width:1rem; height:1rem; }
+  .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:flex-end; justify-content:center; }
+  .wbar { width:.58rem; border-radius:.3rem; background:var(--bar); min-height:.7rem; }
+  .wbar.today { background:var(--kg); }
+  .wbar.none { opacity:.35; }
+  .wval { font-size:1.02rem; font-weight:800; margin-top:.32rem; line-height:1; }
+  .wday .dl { font-size:1rem; font-weight:700; color:var(--mut); margin-top:.18rem; }
+  .wday .dl.today { color:var(--txt); font-weight:900; }
 
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
          text-align:center; padding:2rem; font-size:1.15rem; font-weight:600; z-index:6; }
@@ -153,7 +152,7 @@
   </div>
 
   <div class="card" id="sleepcard">
-    <div id="sleephead"><div id="sleepbig">🛏️ —</div><div id="sleepavg"></div></div>
+    <div id="sleephead"><div id="sleeplbl">Somn și mișcare</div><div id="sleepright"></div></div>
     <div id="week"></div>
   </div>
   <div id="err"></div>
@@ -204,11 +203,28 @@ function fmtDay(d){
 }
 function icon(tip){
   var t = (tip || "").toLowerCase();
-  if (t.indexOf("sala") === 0 || t.indexOf("sală") === 0) return "🏋️";
-  if (t.indexOf("alerg") >= 0) return "🏃";
-  if (t.indexOf("inot") >= 0 || t.indexOf("înot") >= 0) return "🏊";
-  if (t.indexOf("mers") >= 0 || t.indexOf("plimb") >= 0) return "🚶";
-  return "⚡";
+  if (t.indexOf("sala") === 0 || t.indexOf("sală") === 0) return "sala";
+  if (t.indexOf("alerg") >= 0) return "alerg";
+  if (t.indexOf("inot") >= 0 || t.indexOf("înot") >= 0) return "inot";
+  if (t.indexOf("mers") >= 0 || t.indexOf("plimb") >= 0) return "mers";
+  return "alt";
+}
+var ACT_SVG = {
+  inot: '<circle cx="7" cy="6.5" r="2.6" fill="currentColor" stroke="none"/>'
+      + '<path d="M10 10.5 15 7l3.5 1.5"/>'
+      + '<path d="M2.5 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>'
+      + '<path d="M2.5 19.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+  sala: '<path d="M6.5 6v12M3.8 8.8v6.4M17.5 6v12M20.2 8.8v6.4M6.5 12h11"/>',
+  alerg:'<circle cx="15.5" cy="4.2" r="2.2" fill="currentColor" stroke="none"/>'
+      + '<path d="M13.5 7.5 10 11l2.2 3L11 20M10 11l-4.2 1.2M12.2 14l4 1.8 1.2 4.7M13.5 7.5l3.8 2.3"/>',
+  mers: '<circle cx="13" cy="4.2" r="2.2" fill="currentColor" stroke="none"/>'
+      + '<path d="M12.5 7.5v5L9.5 20M12.5 12.5l3 3.2V21M12.5 8.5 9.5 11M12.5 8.5l3 2"/>',
+  alt:  '<path d="M13 2.5 5 13.5h5L9.5 21.5 19 10h-5.5z" fill="currentColor" stroke="none"/>'
+};
+function actHtml(key, small){
+  return '<span class="act' + (small ? " sm" : "") + '">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"'
+    + ' stroke-linecap="round" stroke-linejoin="round">' + ACT_SVG[key] + '</svg></span>';
 }
 function el(id){ return document.getElementById(id); }
 function dateStr(d){
@@ -375,7 +391,7 @@ function render(p){
     el("deltas").innerHTML = ["1 zi","7 zile","30 zile"].map(function(l){
       return '<div><div class="dv muted">—</div><div class="dl2">' + l + '</div></div>';
     }).join("");
-    el("sleepbig").textContent = "🛏️ —"; el("sleepavg").textContent = "";
+    el("sleepright").textContent = "";
     el("week").innerHTML = "";
     if (window.KG) KG.ready();
     return;
@@ -416,12 +432,21 @@ function render(p){
     var xy = pts.map(function(t,i){
       return [1 + i*(97/(pts.length-1)), 34 - (t.kg-lo)/(hi-lo)*29];
     });
-    var line = xy.map(function(c){ return c[0].toFixed(1)+","+c[1].toFixed(1); }).join(" ");
+    var curve = "M" + xy[0][0].toFixed(1) + "," + xy[0][1].toFixed(1);
+    for (var ci = 0; ci < xy.length - 1; ci++) {
+      var p0 = xy[Math.max(0, ci-1)], p1 = xy[ci], p2 = xy[ci+1],
+          p3 = xy[Math.min(xy.length-1, ci+2)];
+      curve += " C" + (p1[0] + (p2[0]-p0[0])/6).toFixed(1) + "," + (p1[1] + (p2[1]-p0[1])/6).toFixed(1)
+             + " " + (p2[0] - (p3[0]-p1[0])/6).toFixed(1) + "," + (p2[1] - (p3[1]-p1[1])/6).toFixed(1)
+             + " " + p2[0].toFixed(1) + "," + p2[1].toFixed(1);
+    }
     var last = xy[xy.length-1];
     var chart = cssVar("--kg");
-    var fill = "color-mix(in srgb, " + chart + " 20%, transparent)";
-    svg = '<polygon points="1,40 ' + line + ' 98,40" fill="' + fill + '"/>'
-        + '<polyline points="' + line + '" fill="none" stroke="' + chart
+    svg = '<defs><linearGradient id="kgfade" x1="0" y1="0" x2="0" y2="1">'
+        + '<stop offset="0" stop-color="' + chart + '" stop-opacity=".38"/>'
+        + '<stop offset="1" stop-color="' + chart + '" stop-opacity="0"/></linearGradient></defs>'
+        + '<path d="' + curve + ' L98,40 L1,40 Z" fill="url(#kgfade)"/>'
+        + '<path d="' + curve + '" fill="none" stroke="' + chart
         + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"'
         + ' vector-effect="non-scaling-stroke"/>'
         + '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1)
@@ -430,9 +455,9 @@ function render(p){
   el("chart").innerHTML = svg;
 
   /* sleep + movement, 7 calendar days ending selected day */
-  el("sleepbig").innerHTML = "🛏️ " + fmtSleepH(d.somn_azi);
-  el("sleepavg").textContent = d.somn_media_7 != null
-    ? "media " + fmtSleepH(d.somn_media_7) : "";
+  el("sleepright").innerHTML = d.somn_azi != null
+    ? fmtSleepNum(d.somn_azi) + " ore" + (isToday ? " <small>azi-noapte</small>" : "")
+    : "";
   var acts = (d.activitati_7 || []).slice(-7);
   var somn7 = d.somn_7;
   if (!somn7) { /* old dashboard fallback: build from somn_3 */
@@ -450,16 +475,15 @@ function render(p){
       var ic = icon(a.tip);
       if (icons.indexOf(ic) < 0) icons.push(ic);
     });
-    var icell = "";
-    if (icons.length === 1) icell = icons[0];
-    else if (icons.length >= 2)
-      icell = '<div class="split"><span class="a">'+icons[0]+'</span>'
-            + '<span class="b">'+icons[1]+'</span></div>';
+    var icell = icons.slice(0,2).map(function(k){
+      return actHtml(k, icons.length >= 2);
+    }).join("");
     var h = sleepHours(somn7[i] ? somn7[i].ore_somn : null);
-    var pct = h == null ? 22 : Math.max(30, Math.min(100, h / 10 * 100));
+    var pct = h == null ? 16 : Math.max(22, Math.min(100, h / 10 * 100));
     return '<div class="wday"><div class="wicon">' + icell + '</div>'
-      + '<div class="wbarwrap"><div class="wbar' + (isT ? " today" : "")
-      + '" style="height:' + pct + '%">' + (h == null ? "" : fmtSleepNum(h)) + '</div></div>'
+      + '<div class="wbarwrap"><div class="wbar' + (isT ? " today" : "") + (h == null ? " none" : "")
+      + '" style="height:' + pct + '%"></div></div>'
+      + '<div class="wval">' + (h == null ? "&nbsp;" : fmtSleepNum(h)) + '</div>'
       + '<div class="dl' + (isT ? " today" : "") + '">' + (date ? DAYS[date.getDay()] : "") + '</div></div>';
   }).join("");
 
