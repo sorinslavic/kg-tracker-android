@@ -168,7 +168,7 @@
       <div class="pslbl" id="plbl">200g proteine</div>
     </div>
     <div class="card">
-      <div class="psrow"><span class="psbig" id="sleep">🌙 —</span></div>
+      <div class="psrow"><span class="psbig" id="sleep">🛏️ —</span></div>
       <div class="pslbl" id="sleepavg" style="margin-top:.55rem"></div>
     </div>
   </div>
@@ -247,7 +247,31 @@ function render(p){
   el("ts").textContent = ts;
 
   var d = p.dashboard;
-  if (!d) { if (window.KG) KG.ready(); return; }
+  if (!d) {
+    /* No data for this day yet (loading / error): paint the full skeleton
+       with placeholders, never a background-only page. A solid-colour
+       capture is exactly what the app now rejects as an empty render. */
+    el("kgval").innerHTML = '— <small>kg</small>';
+    el("chart").innerHTML = "";
+    el("deltas").innerHTML =
+        '<span><span class="muted">1d</span> <b class="muted">—</b></span>'
+      + '<span><span class="muted">7d</span> <b class="muted">—</b></span>'
+      + '<span><span class="muted">30d</span> <b class="muted">—</b></span>';
+    el("kcalval").innerHTML = '<span class="gry">…</span> <small>kcal</small>';
+    el("remain").textContent = p.loading ? "se încarcă…" : "";
+    el("bar").innerHTML = "";
+    el("meals").innerHTML = MEALS.map(function(m){
+      return '<div class="meal zero"><span class="nm">'
+        + '<span class="dot" style="background:'+m.color+'"></span>'+m.name+'</span>'
+        + '<span class="v">0</span></div>';
+    }).join("");
+    el("pcur").textContent = "—"; el("prem").textContent = "";
+    el("pfill").style.width = "0%";
+    el("sleep").textContent = "🛏️ —"; el("sleepavg").textContent = "";
+    el("actgrid").innerHTML = "";
+    if (window.KG) KG.ready();
+    return;
+  }
 
   /* kg + chart + deltas */
   el("kgval").innerHTML = fmtKg(d.kg) + ' <small>kg</small>';
@@ -312,9 +336,16 @@ function render(p){
   el("pfill").style.width = Math.min(100, prot/tintaP*100) + "%";
   el("pfill").style.background = prot >= tintaP ? "#4ade80" : "#ffffff";
   el("plbl").textContent = tintaP + "g proteine";
-  el("sleep").textContent = "🌙 " + fmtSleepH(d.somn_azi);
-  el("sleepavg").textContent = d.somn_media_7 != null
-    ? "media " + fmtSleepH(d.somn_media_7) : "";
+  el("sleep").textContent = "🛏️ " + fmtSleepH(d.somn_azi);
+  /* last 3 days sleep when RPC provides somn_3 [{data, ore_somn}] chronological;
+     fallback: 7-day average (current behaviour) */
+  var s3 = (d.somn_3 || []).filter(function(x){ return x && x.ore_somn != null; }).slice(-3);
+  el("sleepavg").textContent = s3.length
+    ? s3.map(function(x){
+        var dt = parseDate(x.data);
+        return (dt ? DAYS[dt.getDay()] + " " : "") + fmtSleepH(x.ore_somn);
+      }).join(" · ")
+    : (d.somn_media_7 != null ? "media " + fmtSleepH(d.somn_media_7) : "");
 
   /* activities: icons only, blank = nothing, double = diagonal split */
   var acts = (d.activitati_7 || []).slice(-7);
@@ -354,6 +385,7 @@ if (!window.KG) {
       mese:[{masa:"mic_dejun",logata:true,kcal:285},{masa:"pranz",logata:true,kcal:297},
             {masa:"gustari",logata:true,kcal:480},{masa:"cina",logata:false,kcal:0}],
       somn_azi:7, somn_media_7:7.85,
+      somn_3:[{data:"2026-12-27",ore_somn:8.5},{data:"2026-12-28",ore_somn:9},{data:"2026-12-29",ore_somn:7}],
       activitati_7:[
         {data:"2026-12-23",activitati:[{tip:"sala - piept"},{tip:"alergat"}]},
         {data:"2026-12-24",activitati:[]},{data:"2026-12-25",activitati:[]},
