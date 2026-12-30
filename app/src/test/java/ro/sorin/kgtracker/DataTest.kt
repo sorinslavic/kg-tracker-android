@@ -165,22 +165,32 @@ class DataTest {
         assertTrue(!HtmlSource.looksValid(""))
     }
 
-    @Test fun bitmapBudgetCapsBinderSize() {
-        // v2.0 regression: tall widget at full res blew the ~1 MB Binder
-        // limit and Samsung showed "Couldn't add widget."
-        for ((w, h) in listOf(1080 to 1600, 1008 to 1560, 720 to 1280,
-                1440 to 2560, 360 to 560, 200 to 200, 5000 to 5000)) {
-            val (cw, ch) = BitmapBudget.capSize(w, h)
-            assertTrue("$w x $h -> $cw x $ch", cw * ch <= BitmapBudget.MAX_PIXELS)
-            assertTrue(BitmapBudget.byteSize(w, h) <= 700_000)
-            assertTrue(cw >= BitmapBudget.MIN_DIM && ch >= BitmapBudget.MIN_DIM)
+    @Test fun bitmapSlicingKeepsEachTransactionSmall() {
+        // v2.4: full-res render, horizontal slices, one Binder
+        // transaction per slice. Every slice must stay in budget and
+        // the render must stay sharp (near widget pixel size).
+        for ((w, h) in listOf(960 to 1620, 1080 to 1920, 1008 to 1560,
+                720 to 1280, 1440 to 2560, 360 to 560, 200 to 200,
+                5000 to 5000)) {
+            val plan = BitmapBudget.plan(w, h)
+            assertTrue("$w x $h -> $plan", plan.slices in 1..BitmapBudget.MAX_SLICES)
+            assertTrue("$plan sliceBytes", plan.sliceBytes <= BitmapBudget.SLICE_MAX_BYTES)
+            assertTrue(plan.width <= BitmapBudget.MAX_WIDTH)
+            assertTrue(plan.height <= BitmapBudget.MAX_HEIGHT + BitmapBudget.MAX_SLICES)
+            assertEquals(0, plan.height % plan.slices)
+            assertEquals(plan.height / plan.slices, plan.sliceHeight)
         }
-        // Aspect ratio roughly preserved for the tall widget.
-        val (cw, ch) = BitmapBudget.capSize(1008, 1560)
-        val ratio = ch.toDouble() / cw
-        assertTrue(ratio in 1.45..1.65)
-        // Small sizes pass through untouched.
-        assertEquals(360 to 560, BitmapBudget.capSize(360, 560))
+        // Sorin's tall widget: sharp, ~7 slices, not the old 449x756.
+        val sorin = BitmapBudget.plan(960, 1620)
+        assertEquals(960, sorin.width)
+        assertTrue(sorin.height in 1620..1630)
+        assertEquals(7, sorin.slices)
+        assertTrue(sorin.sliceBytes <= 450_000)
+        // Small widget: single slice, untouched size.
+        val small = BitmapBudget.plan(360, 560)
+        assertEquals(1, small.slices)
+        assertEquals(360, small.width)
+        assertEquals(560, small.height)
     }
 
     @Test fun blackRenderDetection() {
