@@ -16,6 +16,7 @@ import ro.sorin.kgtracker.data.chartFractions
 import ro.sorin.kgtracker.widget.Nav
 import ro.sorin.kgtracker.widget.TapZones
 import ro.sorin.kgtracker.widget.HtmlSource
+import ro.sorin.kgtracker.widget.BitmapBudget
 import ro.sorin.kgtracker.data.buildRenderPayload
 import org.json.JSONObject
 import java.time.LocalDate
@@ -161,5 +162,23 @@ class DataTest {
             "<script>function render(p){KG.ready();}</script>"))
         assertTrue(!HtmlSource.looksValid("<html>404 Not Found</html>"))
         assertTrue(!HtmlSource.looksValid(""))
+    }
+
+    @Test fun bitmapBudgetCapsBinderSize() {
+        // v2.0 regression: tall widget at full res blew the ~1 MB Binder
+        // limit and Samsung showed "Couldn't add widget."
+        for ((w, h) in listOf(1080 to 1600, 1008 to 1560, 720 to 1280,
+                1440 to 2560, 360 to 560, 200 to 200, 5000 to 5000)) {
+            val (cw, ch) = BitmapBudget.capSize(w, h)
+            assertTrue("$w x $h -> $cw x $ch", cw * ch <= BitmapBudget.MAX_PIXELS)
+            assertTrue(BitmapBudget.byteSize(w, h) <= 700_000)
+            assertTrue(cw >= BitmapBudget.MIN_DIM && ch >= BitmapBudget.MIN_DIM)
+        }
+        // Aspect ratio roughly preserved for the tall widget.
+        val (cw, ch) = BitmapBudget.capSize(1008, 1560)
+        val ratio = ch.toDouble() / cw
+        assertTrue(ratio in 1.45..1.65)
+        // Small sizes pass through untouched.
+        assertEquals(360 to 560, BitmapBudget.capSize(360, 560))
     }
 }

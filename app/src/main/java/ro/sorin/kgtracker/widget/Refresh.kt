@@ -50,18 +50,32 @@ object Refresher {
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
-    /** Pixel size for a widget from its options, capped for bitmap memory. */
+    /**
+     * Pixel size for a widget from its options, capped by [BitmapBudget]:
+     * the bitmap travels through Binder (~1 MB limit), so it must stay
+     * small no matter how tall the widget is. v2.0 ignored this and the
+     * launcher refused the widget ("Couldn't add widget.").
+     */
     fun bitmapSize(context: Context, options: Bundle?): Pair<Int, Int> {
         val density = context.resources.displayMetrics.density
         var wDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
         var hDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
         if (wDp <= 0) wDp = 360
         if (hDp <= 0) hDp = 560
-        val rawW = wDp * density
-        var w = rawW.toInt().coerceIn(200, 1080)
-        var h = (hDp * density).toInt().coerceIn(200, 1600)
-        if (w == 1080 && rawW > 1080) h = (h * 1080f / rawW).toInt().coerceIn(200, 1600)
-        return w to h
+        return BitmapBudget.capSize((wDp * density).toInt(), (hDp * density).toInt())
+    }
+
+    /**
+     * Sets a placeholder RemoteViews (no bitmap) on every widget NOW,
+     * synchronously. Called first in onUpdate so the widget always adds
+     * successfully, even offline / unconfigured / WebView broken; the
+     * rendered bitmap replaces it when ready.
+     */
+    fun showPlaceholder(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        for (id in widgetIds(context)) {
+            runCatching { manager.updateAppWidget(id, buildRemoteViews(context, id)) }
+        }
     }
 
     private fun currentPayload(context: Context, loading: Boolean, error: String?): String {
@@ -95,9 +109,23 @@ object Refresher {
         for (id in ids) {
             val (w, h) = bitmapSize(context, manager.getAppWidgetOptions(id))
             val bitmap = Renderer.render(context, html, payload, w, h) ?: continue
-            manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
-                setImageViewBitmap(R.id.widget_image, bitmap)
-            })
+            val sent = runCatching {
+                manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                    setImageViewBitmap(R.id.widget_image, bitmap)
+                })
+            }.isSuccess
+            if (!sent) {
+                // Binder refused it (shouldn't happen within budget):
+                // retry once at half size instead of leaving a black box.
+                val small = android.graphics.Bitmap.createScaledBitmap(
+                    bitmap, (bitmap.width / 2).coerceAtLeast(1),
+                    (bitmap.height / 2).coerceAtLeast(1), true)
+                runCatching {
+                    manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                        setImageViewBitmap(R.id.widget_image, small)
+                    })
+                }
+            }
         }
     }
 

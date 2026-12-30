@@ -35,6 +35,9 @@ class KgWidgetReceiver : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         Refresher.schedulePeriodic(context)
+        // Placeholder first, synchronously: the widget must add even if
+        // rendering/network/credentials all fail afterwards.
+        Refresher.showPlaceholder(context)
         val pending = goAsync()
         scope.launch {
             try {

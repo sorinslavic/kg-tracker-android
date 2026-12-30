@@ -96,7 +96,8 @@ object Renderer {
                     View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
                 )
                 wv.layout(0, 0, widthPx, heightPx)
-                val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+                // RGB_565: page is opaque, halves the Binder parcel vs ARGB_8888.
+                val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.RGB_565)
                 wv.draw(Canvas(bitmap))
                 pending = null
                 bitmap
