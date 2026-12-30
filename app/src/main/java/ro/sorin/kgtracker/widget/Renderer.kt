@@ -133,8 +133,8 @@ object Renderer {
         lastWebError = null
         return runCatching {
             val wv = obtain(context)
-            // Match the blue page theme (docs/index.html body background).
-            val bg = if (darkTheme) Color.rgb(0x0d, 0x21, 0x38) else Color.rgb(0x3d, 0x7c, 0xcb)
+            // Match page bg: Grafit dark #121212 / Zapada light #edf2f9 (docs/index.html --bg).
+            val bg = if (darkTheme) Color.rgb(0x12, 0x12, 0x12) else Color.rgb(0xed, 0xf2, 0xf9)
             wv.setBackgroundColor(bg)
             wv.onResume()
             wv.resumeTimers()

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 4 Grafit (dark) -->
+    <color name="widget_bg">#121212</color>
+    <color name="widget_txt">#FAFAFA</color>
+</resources>

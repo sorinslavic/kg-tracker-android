@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 6 Zapada (light): page bg + ink, matches docs/index.html variables.
+         Root/placeholder background shows through 1px slice seams, so it
+         MUST match the page background or seams appear as coloured lines. -->
+    <color name="widget_bg">#EDF2F9</color>
+    <color name="widget_txt">#152238</color>
+</resources>

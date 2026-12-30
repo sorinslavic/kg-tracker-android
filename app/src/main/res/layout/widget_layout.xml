@@ -7,7 +7,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#3D7CCB">
+    android:background="@color/widget_bg">
     <!-- BRIGHT placeholder, ImageView starts GONE: never a black box,
          even before the first render or if rendering fails entirely. -->
     <TextView
@@ -18,8 +18,8 @@
         android:text="KG Tracker\nse încarcă…"
         android:textSize="20sp"
         android:textStyle="bold"
-        android:textColor="#FFFFFF"
-        android:background="#3D7CCB" />
+        android:textColor="@color/widget_txt"
+        android:background="@color/widget_bg" />
     <!-- v2.4 sharpness: full-res bitmap cut into horizontal slices, each
          delivered in its own Binder transaction (partial update). Equal
          weights = equal slice heights; unused slices stay GONE. -->
@@ -28,16 +28,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
-        <ImageView android:id="@+id/slice_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_6" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_7" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_8" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
-        <ImageView android:id="@+id/slice_9" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_6" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_7" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_8" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
+        <ImageView android:id="@+id/slice_9" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:background="@color/widget_bg" android:visibility="gone" android:contentDescription="KG Tracker" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"

@@ -20,10 +20,10 @@ object FallbackDashboard {
         val error = payload?.optString("error")?.takeIf { it.isNotBlank() && it != "null" }
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.RGB_565)
         val c = Canvas(bmp)
-        val bg = if (dark) Color.rgb(0x0d, 0x21, 0x38) else Color.rgb(0x3d, 0x7c, 0xcb)
-        val card = if (dark) Color.rgb(0x1b, 0x3a, 0x5c) else Color.rgb(0x5b, 0x9f, 0xe8)
-        val text = Color.WHITE
-        val orange = Color.WHITE
+        val bg = if (dark) Color.rgb(0x12, 0x12, 0x12) else Color.rgb(0xed, 0xf2, 0xf9)
+        val card = if (dark) Color.rgb(0x1d, 0x1d, 0x1f) else Color.WHITE
+        val text = if (dark) Color.WHITE else Color.rgb(0x15, 0x22, 0x38)
+        val orange = if (dark) Color.WHITE else Color.rgb(0x15, 0x22, 0x38)
         val green = Color.rgb(0x86, 0xef, 0xac)
         c.drawColor(bg)
         val pad = widthPx * 0.04f
