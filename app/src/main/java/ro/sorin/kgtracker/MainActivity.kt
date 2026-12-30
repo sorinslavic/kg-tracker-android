@@ -2,7 +2,9 @@ package ro.sorin.kgtracker
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -58,9 +60,20 @@ private val Orange = Color(0xFFEA580C)
 private val OrangeLight = Color(0xFFFB923C)
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        /** Widget date tap: open straight into the calendar picker. */
+        const val EXTRA_OPEN_CALENDAR = "open_calendar"
+    }
+
+    private var openCalendar by mutableStateOf(false)
+    private var calendarFromWidget = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Refresher.schedulePeriodic(this)
+        calendarFromWidget = intent?.getBooleanExtra(EXTRA_OPEN_CALENDAR, false) == true
+        openCalendar = calendarFromWidget
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(
@@ -68,13 +81,42 @@ class MainActivity : ComponentActivity() {
                     darkColorScheme(primary = OrangeLight, background = Color(0xFF1C1917))
                 else
                     lightColorScheme(primary = Orange, background = Color(0xFFFFF7ED))
-            ) { SettingsScreen() }
+            ) {
+                if (openCalendar) {
+                    BackHandler { backFromCalendar() }
+                    CalendarScreen(
+                        onPick = { date ->
+                            Refresher.selectDayAsync(this, date)
+                            finish() // back to home screen, widget updated
+                        },
+                        onBack = { backFromCalendar() },
+                    )
+                } else {
+                    SettingsScreen(onOpenCalendar = {
+                        calendarFromWidget = false
+                        openCalendar = true
+                    })
+                }
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_CALENDAR, false)) {
+            calendarFromWidget = true
+            openCalendar = true
+        }
+    }
+
+    private fun backFromCalendar() {
+        if (calendarFromWidget) finish() else openCalendar = false
     }
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(onOpenCalendar: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(Prefs.publishableKey(context)) }
@@ -233,8 +275,9 @@ private fun SettingsScreen() {
             ) {
                 Text("Widget pe home screen", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
-                    "Butoanele ‹ › schimbă ziua, ↻ reîmprospătează imediat, " +
-                        "✳ deschide Claude. Se actualizează singur la ~30 de minute.",
+                    "Butoanele ‹ › schimbă ziua, tap pe dată deschide calendarul, " +
+                        "↻ reîmprospătează imediat, ✳ deschide Claude. " +
+                        "Se actualizează singur la ~30 de minute.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedButton(
@@ -250,6 +293,10 @@ private fun SettingsScreen() {
                         }
                     },
                 ) { Text("Adaugă widgetul") }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    onClick = onOpenCalendar,
+                ) { Text("Calendar — alege ziua") }
                 var renderStatus by remember { mutableStateOf(Prefs.renderStatus(context)) }
                 Text(
                     "Stare randare widget: " + (renderStatus ?: "încă nicio randare"),

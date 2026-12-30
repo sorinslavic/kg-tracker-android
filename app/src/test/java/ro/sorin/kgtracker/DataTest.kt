@@ -24,6 +24,7 @@ import java.time.LocalDate
 import ro.sorin.kgtracker.data.parseDashboard
 import ro.sorin.kgtracker.data.parseDump
 import ro.sorin.kgtracker.data.dashboardFromDump
+import ro.sorin.kgtracker.data.calendarFromDump
 import ro.sorin.kgtracker.data.sleepToMinutes
 
 class DataTest {
@@ -130,7 +131,7 @@ class DataTest {
     @Test fun tapZones() {
         val h = TapZones.HEADER_FRACTION / 2
         assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.05f, h))
-        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.35f, h)) // date area
+        assertEquals(TapZones.Zone.DATE, TapZones.zoneAt(0.35f, h)) // date -> calendar
         assertEquals(TapZones.Zone.NEXT, TapZones.zoneAt(0.67f, h))
         assertEquals(TapZones.Zone.REFRESH, TapZones.zoneAt(0.80f, h))
         assertEquals(TapZones.Zone.CLAUDE, TapZones.zoneAt(0.95f, h))
@@ -352,6 +353,24 @@ class DataTest {
         assertTrue(empty.isNull("dif_ieri"))
         assertEquals(0, empty.getJSONArray("trend_7").length())
         assertEquals(7, empty.getJSONArray("activitati_7").length())
+    }
+
+    @Test fun calendarFromDumpSumsKcalAndMarksActivity() {
+        val today = LocalDate.of(2026, 12, 29)
+        val cal = calendarFromDump(parseDump(dumpSample), today)
+        assertEquals(today.minusDays(44), cal.start)
+        assertEquals(today, cal.end)
+        assertEquals(1062, cal.days[today]?.kcal) // all meals summed
+        assertEquals(false, cal.days[today]?.hasActivity)
+        assertEquals(500, cal.days[LocalDate.of(2026, 12, 28)]?.kcal)
+        // Activity-only day: dot, no kcal.
+        val act = cal.days[LocalDate.of(2026, 12, 26)]
+        assertEquals(true, act?.hasActivity)
+        assertNull(act?.kcal)
+        // No dump: range still defined, no data.
+        val empty = calendarFromDump(null, today)
+        assertEquals(today.minusDays(44), empty.start)
+        assertTrue(empty.days.isEmpty())
     }
 
     @Test fun renderPayloadCarriesDump() {

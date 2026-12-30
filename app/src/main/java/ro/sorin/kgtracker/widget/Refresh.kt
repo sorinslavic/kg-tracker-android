@@ -25,7 +25,10 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -434,7 +437,18 @@ object Refresher {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.zone_body, openPi)
-        views.setOnClickPendingIntent(R.id.zone_date, openPi)
+        // Date tap opens the calendar day picker (v2.9).
+        val calendarIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_OPEN_CALENDAR, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        views.setOnClickPendingIntent(
+            R.id.zone_date,
+            PendingIntent.getActivity(
+                context, widgetId * 10 + 6, calendarIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
         return views
     }
 
@@ -516,6 +530,31 @@ object Refresher {
             renderAll(context, loading = true, source = "nav", loadingGen = gen)
             refresh(context, target, source = "nav")
         }
+    }
+
+    /**
+     * Calendar pick (v2.9): pin [date] (today = follow today), render
+     * instantly from the dump cache, then background-refresh. Detached
+     * scope: the calendar activity finishes right after the tap.
+     */
+    fun selectDayAsync(context: Context, date: LocalDate) {
+        val app = context.applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            selectDay(app, date)
+        }
+    }
+
+    private suspend fun selectDay(context: Context, date: LocalDate) {
+        val today = todayBucharest()
+        Prefs.setSelectedDate(context, if (date >= today) null else date)
+        if (Prefs.cachedDump(context)?.let { parseDump(it) } != null) {
+            renderAll(context, loading = false, source = "calendar")
+        } else {
+            Prefs.setLoading(context, true)
+            val gen = loadingGeneration.incrementAndGet()
+            renderAll(context, loading = true, source = "calendar", loadingGen = gen)
+        }
+        refresh(context, date, source = "calendar")
     }
 
     /** ↻ tap: instant loading feedback, then fetch the shown day. */

@@ -16,14 +16,15 @@ object TapZones {
     const val REFRESH_END = 0.87f
     // Claude: [0.87, 1.0]
 
-    enum class Zone { PREV, NEXT, REFRESH, CLAUDE, BODY }
+    enum class Zone { PREV, DATE, NEXT, REFRESH, CLAUDE, BODY }
 
     /** Which zone a tap at ([xFraction], [yFraction]) falls into. */
     fun zoneAt(xFraction: Float, yFraction: Float): Zone {
         if (yFraction >= HEADER_FRACTION) return Zone.BODY
         return when {
             xFraction < PREV_END -> Zone.PREV
-            xFraction < NEXT_START -> Zone.BODY
+            // Date area opens the calendar day picker (v2.9).
+            xFraction < NEXT_START -> Zone.DATE
             xFraction < NEXT_END -> Zone.NEXT
             xFraction < REFRESH_END -> Zone.REFRESH
             else -> Zone.CLAUDE

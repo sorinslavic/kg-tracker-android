@@ -43,6 +43,42 @@ private fun rows(arr: JSONArray?): List<JSONObject> =
     if (arr == null) emptyList()
     else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
 
+/** One calendar cell's data: kcal (null = no meals logged), activity dot. */
+data class CalendarDayInfo(val kcal: Int?, val hasActivity: Boolean)
+
+/**
+ * Calendar picker data (v2.9): selectable range = last 45 days ending
+ * [today] (the dump window), per-day kcal summed from raw meal rows,
+ * activity days marked. Days in range without meals get kcal = null.
+ */
+data class CalendarData(
+    val start: LocalDate,
+    val end: LocalDate,
+    val days: Map<LocalDate, CalendarDayInfo>,
+)
+
+fun calendarFromDump(dump: JSONObject?, today: LocalDate): CalendarData {
+    val start = today.minusDays(44)
+    if (dump == null) return CalendarData(start, today, emptyMap())
+    val kcalByDay = mutableMapOf<LocalDate, Int>()
+    for (r in rows(dump.optJSONArray("mese"))) {
+        val d = runCatching { LocalDate.parse(r.optString("data")) }.getOrNull()
+            ?: continue
+        if (d < start || d > today) continue
+        kcalByDay[d] = (kcalByDay[d] ?: 0) + r.optInt("calorii_kcal")
+    }
+    val actDays = mutableSetOf<LocalDate>()
+    for (r in rows(dump.optJSONArray("activitati"))) {
+        val d = runCatching { LocalDate.parse(r.optString("data")) }.getOrNull()
+            ?: continue
+        if (d in start..today) actDays += d
+    }
+    val days = (kcalByDay.keys + actDays).associateWith {
+        CalendarDayInfo(kcalByDay[it], it in actDays)
+    }
+    return CalendarData(start, today, days)
+}
+
 /** Builds the old dashboard-shaped JSON for [selected] from a raw dump. */
 fun dashboardFromDump(dump: JSONObject, selected: LocalDate): JSONObject {
     val sel = selected.toString()

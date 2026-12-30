@@ -11,7 +11,7 @@
   render(payload). Design: Claude RING variant chosen by Sorin 30 Dec 2026,
   without useless labels. Theme pair chosen by Sorin 30 Dec 2026:
   dark = "4 Grafit", light = "6 Zăpadă" (CSS variables below). Tap zones (fractions of
-  widget width, header): prev [0,.14) · next [.61,.74) · refresh [.74,.87)
+  widget width, header): prev [0,.14) · date/calendar [.14,.61) · next [.61,.74) · refresh [.74,.87)
   · claude [.87,1]. Header row = 0.42fr of 6.42fr total. Sync: TapZones.kt.
 -->
 <style>
@@ -99,18 +99,33 @@
   #week { display:grid; grid-template-columns:repeat(7,1fr); gap:.4rem;
           flex:1; min-height:0; margin-top:.3rem; }
   .wday { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-height:0; }
-  .wicon { height:2.15rem; display:flex; align-items:flex-end; justify-content:center; gap:.18rem; }
-  .act { width:1.95rem; height:1.95rem; border-radius:50%; flex:none;
+  /* pictogram sits on top of the bar track, ringed by the card colour */
+  .wicon { height:2.5rem; display:flex; align-items:flex-end; justify-content:center; gap:.18rem;
+           position:relative; z-index:2; margin-bottom:-.55rem; }
+  .act { width:2.3rem; height:2.3rem; border-radius:50%; flex:none;
          background:var(--act); color:var(--actink);
+         border:.22rem solid var(--card);
          display:flex; align-items:center; justify-content:center; }
-  .act svg { width:1.25rem; height:1.25rem; display:block; }
-  .act.sm { width:1.5rem; height:1.5rem; }
-  .act.sm svg { width:1rem; height:1rem; }
-  .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:flex-end; justify-content:center; }
-  .wbar { width:.58rem; border-radius:.3rem; background:var(--bar); min-height:.7rem; }
-  .wbar.today { background:var(--kg); }
-  .wbar.none { opacity:.35; }
-  .wval { font-size:1.02rem; font-weight:800; margin-top:.32rem; line-height:1; }
+  .act svg { width:1.45rem; height:1.45rem; display:block; }
+  .act.sm { width:1.75rem; height:1.75rem; }
+  .act.sm svg { width:1.1rem; height:1.1rem; }
+  /* full-height track behind the fill; dashed average line across */
+  .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:stretch;
+              justify-content:center; position:relative; }
+  .wbarwrap::after { content:""; position:absolute; left:-.25rem; right:-.25rem;
+              bottom:var(--avg, 80%); border-top:.14rem dashed
+              color-mix(in srgb, var(--mut) 55%, transparent); z-index:1; }
+  .wtrack { width:1.15rem; height:100%; border-radius:.6rem; background:var(--track);
+            display:flex; align-items:flex-end; overflow:hidden; }
+  .wbar { width:100%; border-radius:.6rem; min-height:.8rem;
+          background:linear-gradient(180deg,
+            color-mix(in srgb, var(--bar) 45%, var(--mut)),
+            color-mix(in srgb, var(--bar) 75%, var(--mut))); }
+  .wbar.today { background:linear-gradient(180deg,
+            color-mix(in srgb, var(--kg) 72%, #ffffff), var(--kg)); }
+  .wbar.none { opacity:.3; }
+  .wval { font-size:1.08rem; font-weight:900; margin-top:.35rem; line-height:1; }
+  .wval.today { color:var(--kg); }
   .wday .dl { font-size:1rem; font-weight:700; color:var(--mut); margin-top:.18rem; }
   .wday .dl.today { color:var(--txt); font-weight:900; }
 
@@ -467,6 +482,11 @@ function render(p){
       return { data:day.data, ore_somn:(day.data in byDay) ? byDay[day.data] : null };
     });
   }
+  var present = somn7.map(function(x){ return sleepHours(x ? x.ore_somn : null); })
+    .filter(function(h){ return h != null; });
+  var avgH = present.length
+    ? present.reduce(function(a,b){ return a+b; }, 0) / present.length : null;
+  var avgPct = avgH == null ? 80 : Math.max(10, Math.min(98, avgH / 10 * 100));
   el("week").innerHTML = acts.map(function(day, i){
     var date = parseDate(day.data);
     var isT = date && today && date.getTime() === today.getTime();
@@ -481,9 +501,11 @@ function render(p){
     var h = sleepHours(somn7[i] ? somn7[i].ore_somn : null);
     var pct = h == null ? 16 : Math.max(22, Math.min(100, h / 10 * 100));
     return '<div class="wday"><div class="wicon">' + icell + '</div>'
-      + '<div class="wbarwrap"><div class="wbar' + (isT ? " today" : "") + (h == null ? " none" : "")
-      + '" style="height:' + pct + '%"></div></div>'
-      + '<div class="wval">' + (h == null ? "&nbsp;" : fmtSleepNum(h)) + '</div>'
+      + '<div class="wbarwrap" style="--avg:' + avgPct + '%"><div class="wtrack">'
+      + '<div class="wbar' + (isT ? " today" : "") + (h == null ? " none" : "")
+      + '" style="height:' + pct + '%"></div></div></div>'
+      + '<div class="wval' + (isT ? " today" : "") + '">'
+      + (h == null ? "&nbsp;" : fmtSleepNum(h)) + '</div>' 
       + '<div class="dl' + (isT ? " today" : "") + '">' + (date ? DAYS[date.getDay()] : "") + '</div></div>';
   }).join("");
 
