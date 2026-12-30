@@ -92,6 +92,17 @@ object Prefs {
         cache(context).getString("json_$date", null)
             ?: if (cachedForDate(context) == date) cachedJson(context) else null
 
+    // --- v2.6 dump cache: last 45-day raw dump, navigation is instant ---
+    fun cachedDump(context: Context): String? = cache(context).getString("dump", null)
+
+    fun saveDump(context: Context, json: String) {
+        cache(context).edit()
+            .putString("dump", json)
+            .putBoolean("stale", false)
+            .remove("error")
+            .apply()
+    }
+
     // --- loading flag (set the instant a nav/refresh tap lands) ---
     fun setLoading(context: Context, loading: Boolean) {
         cache(context).edit()

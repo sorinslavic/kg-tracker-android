@@ -17,10 +17,17 @@ funcționalitate nouă, nu pentru design.
 ## Cum funcționează
 
 ```
-Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dashboard → aplicația → widget
+Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile brut) → aplicația → widget
 ```
 
-- Aplicația cheamă `POST /rest/v1/rpc/widget_dashboard` cu `{p_cod, p_data}`.
+- v2.6 — dump, logică în UI: aplicația cheamă
+  `POST /rest/v1/rpc/widget_dump` cu `{p_cod}` și primește ultimele 45 de
+  zile de rânduri brute (mese, greutate/somn, activități). Toată agregarea
+  (grupări, delte 1/7/30, medii, somn ultimele 3 zile) se face în pagina
+  HTML (`computeDashboard`), deci o statistică nouă = doar HTML, fără SQL.
+  Navigarea ‹ › e instantă din cache-ul local al dump-ului. Dacă
+  `widget_dump` lipsește sau eșuează, aplicația cade pe vechiul
+  `widget_dashboard` per zi — nimic nu se rupe.
 - Refresh automat la ~30 de minute (WorkManager), plus manual din widget.
 - Ultimul răspuns bun e ținut în cache; dacă rețeaua pică, widgetul arată
   datele vechi marcate „date vechi”. Cache-ul din altă zi nu e arătat ca azi.
@@ -29,8 +36,8 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dashboard → ap
   limită, roșu = peste limită (proteinele sub 200 g sunt portocalii,
   niciodată roșii, pentru că 200 g e un minim). Teme light + dark, fără
   goluri moarte la orice dimensiune de widget.
-- Pagina HTML nu conține credențiale: aplicația îi injectează doar datele
-  dashboard-ului prin `render(payload)`. Dacă descărcarea paginii eșuează,
+- Pagina HTML nu conține credențiale: aplicația îi injectează doar dump-ul
+  prin `render(payload)`. Dacă descărcarea paginii eșuează,
   se folosește ultima copie bună de pe telefon, apoi copia din APK
   (același fișier, inclus ca asset la build).
 - Zonele de tap (fracțiuni din lățimea widgetului, rândul de header):

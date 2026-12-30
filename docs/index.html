@@ -225,6 +225,83 @@ function icon(tip){
   return "⚡";
 }
 function el(id){ return document.getElementById(id); }
+function dateStr(d){
+  var m = d.getMonth()+1, day = d.getDate();
+  return d.getFullYear() + "-" + (m<10?"0":"") + m + "-" + (day<10?"0":"") + day;
+}
+
+/* v2.6 dump architecture: the app passes the raw 45-day dump
+   (widget_dump RPC) + selected day; ALL aggregation happens here, so a
+   new statistic is an HTML-only change. Semantics identical to the old
+   SQL widget_dashboard: kg = latest recorded weight <= selected day;
+   dif_ieri/dif_30 vs latest recorded weight <= kg_date-1 / kg_date-30;
+   trend_7 = last 7 recorded points; sleep avg/last-3 = last 7/3 non-null
+   rows; snacks grouped; activitati_7 = 7 calendar days ending selected.
+   Rows arrive ordered by (data, created_at): last row of a day wins. */
+function computeDashboard(dump, selStr){
+  var mealKeys = ["mic_dejun","pranz","gustari","cina"];
+  var kcalBy = {}, protBy = {}, logged = {}, kcal = 0, proteine = 0;
+  (dump.mese || []).forEach(function(r){
+    if (r.data !== selStr) return;
+    var key = (r.masa === "gustare_dimineata" || r.masa === "gustare_pranz")
+      ? "gustari" : r.masa;
+    var k = r.calorii_kcal || 0, pr = r.proteine_g || 0;
+    kcal += k; proteine += pr;
+    kcalBy[key] = (kcalBy[key] || 0) + k;
+    protBy[key] = (protBy[key] || 0) + pr;
+    logged[key] = true;
+  });
+  var mese = mealKeys.map(function(key){
+    return { masa:key, logata:!!logged[key],
+             kcal:kcalBy[key] || 0, proteine:protBy[key] || 0 };
+  });
+
+  var greutate = (dump.greutate || []).filter(function(r){ return r.data <= selStr; });
+  var weights = greutate.filter(function(r){ return r.greutate_kg != null; });
+  var kgRow = weights.length ? weights[weights.length-1] : null;
+  var kg = kgRow ? kgRow.greutate_kg : null;
+  function deltaVs(daysBefore){
+    if (!kgRow) return null;
+    var cutoff = parseDate(kgRow.data);
+    cutoff.setDate(cutoff.getDate() - daysBefore);
+    var cutStr = dateStr(cutoff), ref = null;
+    weights.forEach(function(r){ if (r.data <= cutStr) ref = r; });
+    return ref ? kg - ref.greutate_kg : null;
+  }
+  var trend7 = weights.slice(-7).map(function(r){
+    return { data:r.data, kg:r.greutate_kg };
+  });
+  var sleeps = greutate.filter(function(r){ return r.ore_somn != null; });
+  var somnAzi = null;
+  sleeps.forEach(function(r){ if (r.data === selStr) somnAzi = r.ore_somn; });
+  var last7 = sleeps.slice(-7);
+  var somnMedia7 = last7.length
+    ? last7.reduce(function(s,r){ return s + r.ore_somn; }, 0) / last7.length
+    : null;
+  var somn3 = sleeps.slice(-3).map(function(r){
+    return { data:r.data, ore_somn:r.ore_somn };
+  });
+
+  var actByDay = {};
+  (dump.activitati || []).forEach(function(r){
+    (actByDay[r.data] = actByDay[r.data] || []).push({ tip:r.tip_activitate });
+  });
+  var sel = parseDate(selStr), activitati7 = [];
+  for (var i = 6; i >= 0; i--) {
+    var day = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - i);
+    var ds = dateStr(day);
+    activitati7.push({ data:ds, activitati:actByDay[ds] || [] });
+  }
+
+  return {
+    azi: selStr, kcal: kcal, tinta_kcal: dump.tinta_kcal || 1770,
+    proteine: proteine, tinta_prot: dump.tinta_prot || 200,
+    mese: mese, kg: kg, kg_data: kgRow ? kgRow.data : null,
+    dif_ieri: deltaVs(1), dif_30: deltaVs(30), trend_7: trend7,
+    somn_azi: somnAzi, somn_media_7: somnMedia7, somn_3: somn3,
+    activitati_7: activitati7, generat_la: dump.generat_la || null
+  };
+}
 
 function render(p){
   document.body.className = (p.theme === "dark" ? "dark" : "light")
@@ -235,10 +312,15 @@ function render(p){
   var isToday = sel && today && sel.getTime() === today.getTime();
   el("datelbl").textContent = (isToday ? "Azi · " : "") + fmtDay(sel);
   el("btnnext").className = "hbtn" + (isToday ? " off" : "");
+  /* Dump (v2.6) wins: compute here. Dashboard JSON is the fallback path
+     (widget_dump not created yet) and stays fully supported. */
+  var d = (p.dump && p.selectedDate)
+    ? computeDashboard(p.dump, p.selectedDate)
+    : p.dashboard;
   var ts = "";
   if (p.loading) ts = "se încarcă…";
-  else if (p.dashboard && p.dashboard.generat_la) {
-    var g = new Date(p.dashboard.generat_la);
+  else if (d && d.generat_la) {
+    var g = new Date(d.generat_la);
     if (!isNaN(g)) ts = "↻ " + g.toLocaleTimeString("ro-RO",
       { hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false,
         timeZone:"Europe/Bucharest" });
@@ -246,7 +328,6 @@ function render(p){
   if (p.stale && !p.loading) ts += (ts ? " · " : "") + "date vechi";
   el("ts").textContent = ts;
 
-  var d = p.dashboard;
   if (!d) {
     /* No data for this day yet (loading / error): paint the full skeleton
        with placeholders, never a background-only page. A solid-colour
@@ -370,29 +451,35 @@ function render(p){
   if (window.KG) KG.ready();
 }
 
-/* Demo data when opened in a browser directly (no app injection). */
+/* Demo data when opened in a browser directly (no app injection).
+   Dump-shaped, so the demo exercises computeDashboard like the widget. */
 if (!window.KG) {
   render({
     theme: window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     selectedDate: "2026-12-29", today: "2026-12-29", loading: false, stale: false, error: null,
-    dashboard: {
-      azi:"2026-12-29", kg:99.8, dif_ieri:0.0, dif_30:-2.5,
-      trend_7:[{data:"2026-12-23",kg:99.6},{data:"2026-12-24",kg:99.5},
-               {data:"2026-12-25",kg:99.4},{data:"2026-12-26",kg:99.9},
-               {data:"2026-12-27",kg:100.1},{data:"2026-12-28",kg:99.8},
-               {data:"2026-12-29",kg:99.8}],
-      kcal:1062, tinta_kcal:1770, proteine:107.4, tinta_prot:200,
-      mese:[{masa:"mic_dejun",logata:true,kcal:285},{masa:"pranz",logata:true,kcal:297},
-            {masa:"gustari",logata:true,kcal:480},{masa:"cina",logata:false,kcal:0}],
-      somn_azi:7, somn_media_7:7.85,
-      somn_3:[{data:"2026-12-27",ore_somn:8.5},{data:"2026-12-28",ore_somn:9},{data:"2026-12-29",ore_somn:7}],
-      activitati_7:[
-        {data:"2026-12-23",activitati:[{tip:"sala - piept"},{tip:"alergat"}]},
-        {data:"2026-12-24",activitati:[]},{data:"2026-12-25",activitati:[]},
-        {data:"2026-12-26",activitati:[{tip:"inot"}]},
-        {data:"2026-12-27",activitati:[{tip:"sala - full"}]},
-        {data:"2026-12-28",activitati:[]},{data:"2026-12-29",activitati:[]}],
-      generat_la:"2026-12-29T15:37:41Z"
+    dashboard: null,
+    dump: {
+      azi:"2026-12-29", tinta_kcal:1770, tinta_prot:200,
+      generat_la:"2026-12-29T15:37:41Z",
+      mese:[
+        {data:"2026-12-29",masa:"mic_dejun",calorii_kcal:285,proteine_g:30},
+        {data:"2026-12-29",masa:"pranz",calorii_kcal:297,proteine_g:35},
+        {data:"2026-12-29",masa:"gustare_dimineata",calorii_kcal:200,proteine_g:20},
+        {data:"2026-12-29",masa:"gustare_pranz",calorii_kcal:280,proteine_g:22.4}],
+      greutate:[
+        {data:"2026-11-29",greutate_kg:102.3,ore_somn:null},
+        {data:"2026-12-23",greutate_kg:99.6,ore_somn:8},
+        {data:"2026-12-24",greutate_kg:99.5,ore_somn:7.5},
+        {data:"2026-12-25",greutate_kg:99.4,ore_somn:8},
+        {data:"2026-12-26",greutate_kg:99.9,ore_somn:7},
+        {data:"2026-12-27",greutate_kg:100.1,ore_somn:8.5},
+        {data:"2026-12-28",greutate_kg:99.8,ore_somn:9},
+        {data:"2026-12-29",greutate_kg:99.8,ore_somn:7}],
+      activitati:[
+        {data:"2026-12-23",tip_activitate:"sala - piept"},
+        {data:"2026-12-23",tip_activitate:"alergat"},
+        {data:"2026-12-26",tip_activitate:"inot"},
+        {data:"2026-12-27",tip_activitate:"sala - full"}]
     }
   });
 }

@@ -12,22 +12,32 @@ sealed class FetchResult {
     data class Err(val messageRo: String) : FetchResult()
 }
 
+sealed class DumpResult {
+    data class Ok(val json: String) : DumpResult()
+    data class Err(val messageRo: String) : DumpResult()
+}
+
 object Api {
-    private const val RPC_URL =
-        "https://vknrcdiizjhthvcfzghi.supabase.co/rest/v1/rpc/widget_dashboard"
+    private const val BASE_URL =
+        "https://vknrcdiizjhthvcfzghi.supabase.co/rest/v1/rpc/"
+
+    /** Raw RPC outcome: response body, or a Romanian error message. */
+    private sealed class Rpc {
+        data class Body(val text: String) : Rpc()
+        data class Err(val messageRo: String) : Rpc()
+    }
 
     /** Blocking call — run on a background dispatcher/thread. */
-    fun fetch(context: Context, date: LocalDate?): FetchResult {
+    private fun rpc(context: Context, function: String, body: JSONObject): Rpc {
         val key = Prefs.publishableKey(context)
         val code = Prefs.rpcCode(context)
         if (key.isBlank() || code.isBlank())
-            return FetchResult.Err("Deschide aplicația și introdu cheia + codul.")
+            return Rpc.Err("Deschide aplicația și introdu cheia + codul.")
         if (key.startsWith("sb_secret_"))
-            return FetchResult.Err("Cheia secretă nu e acceptată. Folosește cheia publishable.")
+            return Rpc.Err("Cheia secretă nu e acceptată. Folosește cheia publishable.")
         return try {
-            val body = JSONObject().put("p_cod", code)
-            if (date != null) body.put("p_data", date.toString())
-            val conn = (URL(RPC_URL).openConnection() as HttpURLConnection).apply {
+            body.put("p_cod", code)
+            val conn = (URL(BASE_URL + function).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 10_000
                 readTimeout = 15_000
@@ -42,19 +52,47 @@ object Api {
             val text = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
             when {
                 status == 401 || status == 403 ->
-                    FetchResult.Err("Cheie respinsă de Supabase (HTTP $status).")
+                    Rpc.Err("Cheie respinsă de Supabase (HTTP $status).")
                 status !in 200..299 ->
-                    FetchResult.Err("Supabase a răspuns HTTP $status.")
+                    // e.g. 404 while widget_dump does not exist yet: the
+                    // caller falls back to widget_dashboard.
+                    Rpc.Err("Supabase a răspuns HTTP $status.")
                 text.trim() == "null" || text.isBlank() ->
-                    FetchResult.Err("Cod RPC greșit (răspuns null).")
-                else -> {
-                    val dashboard = parseDashboard(text)
-                        ?: return FetchResult.Err("Răspuns neașteptat de la Supabase.")
-                    FetchResult.Ok(text, dashboard)
-                }
+                    Rpc.Err("Cod RPC greșit (răspuns null).")
+                else -> Rpc.Body(text)
             }
         } catch (e: Exception) {
-            FetchResult.Err("Fără conexiune la Supabase (${e.javaClass.simpleName}).")
+            Rpc.Err("Fără conexiune la Supabase (${e.javaClass.simpleName}).")
+        }
+    }
+
+    /**
+     * v2.6 primary path: 45-day raw dump, aggregation client-side.
+     * Blocking — background thread.
+     */
+    fun fetchDump(context: Context): DumpResult =
+        when (val r = rpc(context, "widget_dump", JSONObject())) {
+            is Rpc.Err -> DumpResult.Err(r.messageRo)
+            is Rpc.Body ->
+                if (parseDump(r.text) != null) DumpResult.Ok(r.text)
+                else DumpResult.Err("Răspuns neașteptat de la Supabase (dump).")
+        }
+
+    /**
+     * Fallback path: per-day summary computed in SQL. Used while
+     * widget_dump does not exist yet, or if it fails for any reason.
+     * Blocking — background thread.
+     */
+    fun fetch(context: Context, date: LocalDate?): FetchResult {
+        val body = JSONObject()
+        if (date != null) body.put("p_data", date.toString())
+        return when (val r = rpc(context, "widget_dashboard", body)) {
+            is Rpc.Err -> FetchResult.Err(r.messageRo)
+            is Rpc.Body -> {
+                val dashboard = parseDashboard(r.text)
+                    ?: return FetchResult.Err("Răspuns neașteptat de la Supabase.")
+                FetchResult.Ok(r.text, dashboard)
+            }
         }
     }
 }

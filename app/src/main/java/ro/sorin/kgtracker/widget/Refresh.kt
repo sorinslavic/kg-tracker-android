@@ -29,8 +29,11 @@ import kotlinx.coroutines.withContext
 import ro.sorin.kgtracker.MainActivity
 import ro.sorin.kgtracker.R
 import ro.sorin.kgtracker.data.Api
+import ro.sorin.kgtracker.data.DumpResult
 import ro.sorin.kgtracker.data.FetchResult
 import ro.sorin.kgtracker.data.Prefs
+import ro.sorin.kgtracker.data.dashboardFromDump
+import ro.sorin.kgtracker.data.parseDump
 import ro.sorin.kgtracker.data.buildRenderPayload
 import ro.sorin.kgtracker.data.todayBucharest
 import java.io.File
@@ -120,7 +123,14 @@ object Refresher {
     private fun currentPayload(context: Context, loading: Boolean, error: String?): String {
         val today = todayBucharest()
         val selected = Nav.effective(Prefs.selectedDate(context), today)
-        val json = Prefs.cachedJsonFor(context, selected)
+        val dumpJson = Prefs.cachedDump(context)
+        val dump = dumpJson?.let { parseDump(it) }
+        // With a dump, the page computes everything itself; the dashboard
+        // JSON is computed here too as a safety net for older cached pages
+        // and the native fallback bitmap. Without a dump (RPC not created
+        // yet / failed), the old per-day summary cache is used as before.
+        val json = if (dump != null) dashboardFromDump(dump, selected).toString()
+                   else Prefs.cachedJsonFor(context, selected)
         val err = error ?: when {
             json != null -> null
             !Prefs.isConfigured(context) -> "Deschide aplicația și introdu cheia + codul."
@@ -135,8 +145,14 @@ object Refresher {
             loading = loading,
             stale = Prefs.isStale(context) && json != null,
             error = err,
+            dumpJson = if (dump != null) dumpJson else null,
         )
     }
+
+    /** True when the selected day can render from cache with no network. */
+    private fun hasCachedData(context: Context, selected: LocalDate): Boolean =
+        Prefs.cachedDump(context)?.let { parseDump(it) } != null ||
+            Prefs.cachedJsonFor(context, selected) != null
 
     // --- previous good bitmap: the widget never goes blank/blue ---
     private fun lastGoodFile(context: Context, widgetId: Int) =
@@ -194,7 +210,7 @@ object Refresher {
             val html = HtmlSource.local(context)
             val payload = currentPayload(context, loading, error)
             val selected = Nav.effective(Prefs.selectedDate(context), todayBucharest())
-            val hasData = Prefs.cachedJsonFor(context, selected) != null
+            val hasData = hasCachedData(context, selected)
             val manager = AppWidgetManager.getInstance(context)
             for (id in ids) {
                 val plan = bitmapPlan(context, manager.getAppWidgetOptions(id))
@@ -376,33 +392,51 @@ object Refresher {
     }
 
     /**
-     * Fetches fresh HTML + dashboard for [date] (null = today), updates the
-     * cache and re-renders. Serialised so rapid taps queue; a superseded
-     * fetch only fills the per-day cache and leaves the newest tap to render.
+     * Fetches fresh HTML + data, updates the cache and re-renders.
+     * v2.6: the 45-day dump is the primary source (one call, any day
+     * renders from cache). If widget_dump is missing or fails for any
+     * reason, falls back to the old per-day widget_dashboard for [date]
+     * (null = today) so nothing breaks. Serialised so rapid taps queue;
+     * a superseded fetch only fills the cache, newest tap renders.
      */
     suspend fun refresh(context: Context, date: LocalDate?, source: String = "periodic"): Boolean {
         val gen = generation.incrementAndGet()
         return fetchMutex.withLock {
             val effective = date ?: todayBucharest()
-            val result = withContext(Dispatchers.IO) {
+            val dumpResult = withContext(Dispatchers.IO) {
                 HtmlSource.fetchFresh(context)
-                Api.fetch(context, date)
+                Api.fetchDump(context)
             }
-            val ok = when (result) {
-                is FetchResult.Ok -> {
-                    val stillShown =
-                        Nav.effective(Prefs.selectedDate(context), todayBucharest()) == effective
-                    if (stillShown) Prefs.saveCache(context, result.json, result.dashboard.azi)
-                    else Prefs.saveCachePerDay(context, result.json, result.dashboard.azi)
+            val ok = when (dumpResult) {
+                is DumpResult.Ok -> {
+                    Prefs.saveDump(context, dumpResult.json)
                     true
                 }
-                is FetchResult.Err -> {
-                    if (Prefs.cachedForDate(context) != effective) {
-                        context.getSharedPreferences("kg_cache", Context.MODE_PRIVATE)
-                            .edit().remove("json").remove("json_date").apply()
+                is DumpResult.Err -> {
+                    // Fallback: old per-day summary. Its error is the one
+                    // shown — it is the path that used to work.
+                    when (val result = withContext(Dispatchers.IO) {
+                        Api.fetch(context, date)
+                    }) {
+                        is FetchResult.Ok -> {
+                            val stillShown = Nav.effective(
+                                Prefs.selectedDate(context), todayBucharest()) == effective
+                            if (stillShown) Prefs.saveCache(
+                                context, result.json, result.dashboard.azi)
+                            else Prefs.saveCachePerDay(
+                                context, result.json, result.dashboard.azi)
+                            true
+                        }
+                        is FetchResult.Err -> {
+                            if (Prefs.cachedDump(context) == null &&
+                                Prefs.cachedForDate(context) != effective) {
+                                context.getSharedPreferences("kg_cache", Context.MODE_PRIVATE)
+                                    .edit().remove("json").remove("json_date").apply()
+                            }
+                            Prefs.markStale(context, result.messageRo)
+                            false
+                        }
                     }
-                    Prefs.markStale(context, result.messageRo)
-                    false
                 }
             }
             if (gen == generation.get()) {
@@ -413,7 +447,12 @@ object Refresher {
         }
     }
 
-    /** ‹ / › tap: instant loading feedback, then fetch the target day. */
+    /**
+     * ‹ / › tap. With a cached dump the target day renders instantly from
+     * cache (no loading state, no network wait), then a background refresh
+     * picks up fresh data. Without a dump: instant loading feedback, then
+     * fetch the target day (old behaviour).
+     */
     suspend fun navigate(context: Context, forward: Boolean) {
         val today = todayBucharest()
         val selected = Prefs.selectedDate(context)
@@ -421,10 +460,15 @@ object Refresher {
             if (forward) Nav.next(selected, today) else Nav.prev(selected, today)
         if (!changed) return
         Prefs.setSelectedDate(context, target)
-        Prefs.setLoading(context, true)
-        val gen = loadingGeneration.incrementAndGet()
-        renderAll(context, loading = true, source = "nav", loadingGen = gen)
-        refresh(context, target, source = "nav")
+        if (Prefs.cachedDump(context)?.let { parseDump(it) } != null) {
+            renderAll(context, loading = false, source = "nav-cache")
+            refresh(context, target, source = "nav")
+        } else {
+            Prefs.setLoading(context, true)
+            val gen = loadingGeneration.incrementAndGet()
+            renderAll(context, loading = true, source = "nav", loadingGen = gen)
+            refresh(context, target, source = "nav")
+        }
     }
 
     /** ↻ tap: instant loading feedback, then fetch the shown day. */

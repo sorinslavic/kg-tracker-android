@@ -5,9 +5,14 @@ import java.time.LocalDate
 
 /**
  * Builds the JSON payload injected into the hosted widget page:
- * `render(payload)`. The dashboard is passed through as the raw RPC JSON —
- * the page does all formatting, so layout changes never need an APK.
- * No credentials ever enter the payload.
+ * `render(payload)`.
+ *
+ * v2.6: [dumpJson] is the raw 45-day dump; the page computes the whole
+ * dashboard from it client-side (`computeDashboard` in docs/index.html),
+ * so new statistics are HTML-only. [dashboardJson] is still included —
+ * computed from the dump in Kotlin, or the old per-day RPC summary on the
+ * fallback path — so an older cached page and the native fallback bitmap
+ * keep working unchanged. No credentials ever enter the payload.
  */
 fun buildRenderPayload(
     dashboardJson: String?,
@@ -17,8 +22,9 @@ fun buildRenderPayload(
     loading: Boolean,
     stale: Boolean,
     error: String?,
+    dumpJson: String? = null,
 ): String {
-    val dashboard = dashboardJson
+    fun parse(json: String?): JSONObject? = json
         ?.takeIf { it.isNotBlank() && it.trim() != "null" }
         ?.let { runCatching { JSONObject(it) }.getOrNull() }
     return JSONObject()
@@ -28,6 +34,7 @@ fun buildRenderPayload(
         .put("loading", loading)
         .put("stale", stale)
         .put("error", error ?: JSONObject.NULL)
-        .put("dashboard", dashboard ?: JSONObject.NULL)
+        .put("dashboard", parse(dashboardJson) ?: JSONObject.NULL)
+        .put("dump", parse(dumpJson) ?: JSONObject.NULL)
         .toString()
 }

@@ -22,6 +22,8 @@ import ro.sorin.kgtracker.data.buildRenderPayload
 import org.json.JSONObject
 import java.time.LocalDate
 import ro.sorin.kgtracker.data.parseDashboard
+import ro.sorin.kgtracker.data.parseDump
+import ro.sorin.kgtracker.data.dashboardFromDump
 import ro.sorin.kgtracker.data.sleepToMinutes
 
 class DataTest {
@@ -255,5 +257,105 @@ class DataTest {
         assertTrue(!RenderCheck.isUnusable(darkContent, cols))
         // Degenerate input is unusable, never delivered.
         assertTrue(RenderCheck.isUnusable(IntArray(0), cols))
+    }
+
+    // --- v2.6 dump architecture ---
+    private val dumpSample = """
+    {"azi":"2026-12-29","tinta_kcal":1770,"tinta_prot":200,
+     "generat_la":"2026-12-29T15:37:41Z",
+     "mese":[
+       {"data":"2026-12-28","masa":"cina","calorii_kcal":500,"proteine_g":40},
+       {"data":"2026-12-29","masa":"mic_dejun","calorii_kcal":285,"proteine_g":30},
+       {"data":"2026-12-29","masa":"pranz","calorii_kcal":297,"proteine_g":35},
+       {"data":"2026-12-29","masa":"gustare_dimineata","calorii_kcal":200,"proteine_g":20},
+       {"data":"2026-12-29","masa":"gustare_pranz","calorii_kcal":280,"proteine_g":22.4}],
+     "greutate":[
+       {"data":"2026-11-29","greutate_kg":102.3,"ore_somn":null},
+       {"data":"2026-12-23","greutate_kg":99.6,"ore_somn":8},
+       {"data":"2026-12-24","greutate_kg":99.5,"ore_somn":7.5},
+       {"data":"2026-12-25","greutate_kg":99.4,"ore_somn":8},
+       {"data":"2026-12-26","greutate_kg":99.9,"ore_somn":7},
+       {"data":"2026-12-27","greutate_kg":100.1,"ore_somn":8.5},
+       {"data":"2026-12-28","greutate_kg":99.8,"ore_somn":9},
+       {"data":"2026-12-29","greutate_kg":99.8,"ore_somn":7}],
+     "activitati":[
+       {"data":"2026-12-23","tip_activitate":"sala - piept"},
+       {"data":"2026-12-23","tip_activitate":"alergat"},
+       {"data":"2026-12-26","tip_activitate":"inot"},
+       {"data":"2026-12-27","tip_activitate":"sala - full"}]}
+    """.trimIndent()
+
+    @Test fun dumpValidation() {
+        assertTrue(parseDump(dumpSample) != null)
+        assertNull(parseDump("null"))
+        assertNull(parseDump(""))
+        assertNull(parseDump(sample)) // dashboard shape is not a dump
+        assertNull(parseDump("{\"mese\":[]}")) // missing arrays
+    }
+
+    @Test fun dashboardComputedFromDumpMatchesSqlSemantics() {
+        val dump = parseDump(dumpSample)!!
+        val d = dashboardFromDump(dump, LocalDate.of(2026, 12, 29))
+        assertEquals(1062, d.getInt("kcal"))
+        assertEquals(107.4, d.getDouble("proteine"), 0.001)
+        val mese = d.getJSONArray("mese")
+        assertEquals(285, mese.getJSONObject(0).getInt("kcal"))
+        assertEquals(297, mese.getJSONObject(1).getInt("kcal"))
+        assertEquals(480, mese.getJSONObject(2).getInt("kcal")) // snacks grouped
+        assertTrue(mese.getJSONObject(2).getBoolean("logata"))
+        assertEquals(0, mese.getJSONObject(3).getInt("kcal"))
+        assertTrue(!mese.getJSONObject(3).getBoolean("logata"))
+        assertEquals(99.8, d.getDouble("kg"), 0.001)
+        assertEquals(0.0, d.getDouble("dif_ieri"), 0.001)   // vs 28 dec 99.8
+        assertEquals(-2.5, d.getDouble("dif_30"), 0.001)    // vs 29 nov 102.3
+        assertEquals(7, d.getJSONArray("trend_7").length())
+        assertEquals(99.6, d.getJSONArray("trend_7").getJSONObject(0).getDouble("kg"), 0.001)
+        assertEquals(7.0, d.getDouble("somn_azi"), 0.001)
+        assertEquals((8+7.5+8+7+8.5+9+7)/7, d.getDouble("somn_media_7"), 0.001)
+        val somn3 = d.getJSONArray("somn_3")
+        assertEquals(3, somn3.length())
+        assertEquals("2026-12-27", somn3.getJSONObject(0).getString("data"))
+        assertEquals(7.0, somn3.getJSONObject(2).getDouble("ore_somn"), 0.001)
+        val act = d.getJSONArray("activitati_7")
+        assertEquals(7, act.length())
+        assertEquals("2026-12-23", act.getJSONObject(0).getString("data"))
+        assertEquals(2, act.getJSONObject(0).getJSONArray("activitati").length())
+        assertEquals("2026-12-29", act.getJSONObject(6).getString("data"))
+        assertEquals(0, act.getJSONObject(6).getJSONArray("activitati").length())
+        // And it round-trips through the existing dashboard parser.
+        val parsed = parseDashboard(d.toString())!!
+        assertEquals(1062, parsed.kcal)
+        assertEquals(99.8, parsed.kg!!, 0.001)
+    }
+
+    @Test fun dashboardFromDumpPastDayAndEmpty() {
+        val dump = parseDump(dumpSample)!!
+        val past = dashboardFromDump(dump, LocalDate.of(2026, 12, 28))
+        assertEquals(500, past.getInt("kcal")) // only cina that day
+        assertEquals(99.8, past.getDouble("kg"), 0.001)
+        assertEquals(-0.3, past.getDouble("dif_ieri"), 0.001) // vs 27 dec 100.1
+        assertEquals(9.0, past.getDouble("somn_azi"), 0.001)
+        assertEquals("2026-12-22",
+            past.getJSONArray("activitati_7").getJSONObject(0).getString("data"))
+        val empty = dashboardFromDump(
+            parseDump("{\"mese\":[],\"greutate\":[],\"activitati\":[]}")!!,
+            LocalDate.of(2026, 12, 29))
+        assertEquals(0, empty.getInt("kcal"))
+        assertTrue(empty.isNull("kg"))
+        assertTrue(empty.isNull("dif_ieri"))
+        assertEquals(0, empty.getJSONArray("trend_7").length())
+        assertEquals(7, empty.getJSONArray("activitati_7").length())
+    }
+
+    @Test fun renderPayloadCarriesDump() {
+        val payload = JSONObject(buildRenderPayload(
+            dashboardJson = null,
+            selectedDate = LocalDate.of(2026, 12, 29),
+            today = LocalDate.of(2026, 12, 29),
+            darkTheme = false, loading = false, stale = false, error = null,
+            dumpJson = dumpSample,
+        ))
+        assertEquals(5, payload.getJSONObject("dump").getJSONArray("mese").length())
+        assertTrue(payload.isNull("dashboard"))
     }
 }
