@@ -66,20 +66,18 @@
   /* ===== TOP: remaining kcal + protein + meal bar ===== */
   #top { display:flex; flex-direction:column; justify-content:center; padding:.1rem .35rem; min-height:0; }
   #toprow { display:flex; align-items:flex-start; justify-content:space-between; }
-  #remainval { font-size:4.6rem; font-weight:900; line-height:.95; color:var(--kg); }
-  #remainval.over { color:var(--rau); }
+  #remainval { font-size:4.6rem; font-weight:300; line-height:.95; color:var(--txt); letter-spacing:-.02em; }
   #remainlbl { font-size:1.1rem; font-weight:600; color:var(--mut); margin-top:.15rem; }
   #protbox { text-align:right; }
-  #protval { font-size:2.9rem; font-weight:900; line-height:1.05; color:var(--mint); }
+  #protval { font-size:4.2rem; font-weight:300; line-height:1; color:var(--txt); }
+  #protval small { font-size:1.7rem; font-weight:400; color:var(--mut); }
   #protval.done { color:var(--bun); }
   #protlbl { font-size:1.05rem; font-weight:600; color:var(--mut); margin-top:.15rem; }
-  #mealbar { display:flex; gap:.28rem; height:1.05rem; margin:.85rem 0 .55rem; }
-  #mealbar .seg { border-radius:.55rem; min-width:0; }
+  #mealbar { display:flex; gap:.3rem; height:.42rem; margin:.9rem 0 .6rem; }
+  #mealbar .seg { border-radius:.25rem; min-width:0; filter:saturate(.72) brightness(.96); }
   #mealbar .seg.rest { background:var(--track); }
   #mealcols { display:grid; grid-template-columns:repeat(4,1fr); }
   .mcol .mv { font-size:1.45rem; font-weight:900; white-space:nowrap; }
-  .mcol .mv .dot { display:inline-block; width:.62rem; height:.62rem; border-radius:50%;
-                   margin-right:.4rem; vertical-align:.08rem; }
   .mcol .mn { font-size:1rem; font-weight:600; color:var(--mut); margin-top:.1rem; white-space:nowrap; }
   .mcol.zero { opacity:.4; }
 
@@ -106,27 +104,25 @@
   #kgval small { font-size:.95rem; font-weight:600; color:var(--mut); }
   #kgtrend { grid-column:2 / 9; height:100%; min-height:2.2rem; width:100%; }
 
-  /* kcal circles */
-  .kcirc { width:2.55rem; height:2.55rem; border-radius:50%;
-           display:flex; align-items:center; justify-content:center;
-           font-size:1.35rem; font-weight:900; }
-  .kcirc.under { background:var(--kg); color:var(--ink); }
-  .kcirc.over { border:.24rem solid var(--rau); color:var(--rau); }
-  .kcirc.none { background:var(--track); opacity:.45; width:.55rem; height:.55rem; }
-
-  /* protein mini rings */
-  .pring { width:2.55rem; height:2.55rem; display:block; }
+  /* kcal delta bars vs dashed target line */
+  .targetline { position:absolute; left:21%; right:0; border-top:2px dashed
+                color-mix(in srgb, var(--mut) 55%, transparent); z-index:0; }
+  #rowkcal .targetline { top:calc(50% - .62rem); }
+  #rowprot .targetline { top:calc(50% - 2.12rem); }
+  .kchart { position:relative; width:100%; height:3rem; }
+  .kbar { position:absolute; left:50%; transform:translateX(-50%); width:1.05rem; border-radius:.55rem; }
+  .kbar.over { bottom:50%; background:color-mix(in srgb, var(--rau) 82%, var(--kg)); }
+  .kbar.under { top:50%; background:color-mix(in srgb, var(--bun) 78%, var(--mint)); }
+  .pchart { width:100%; height:3rem; display:flex; align-items:flex-end; justify-content:center; }
+  .pbar { width:1.18rem; border-radius:.62rem; min-height:.35rem; }
 
   /* sleep clock faces */
   .clock { width:3.15rem; height:3.15rem; display:block; }
 
   /* movement pictograms */
-  .act { width:2.55rem; height:2.55rem; border-radius:50%; flex:none;
-         background:var(--kg); color:var(--ink);
-         display:flex; align-items:center; justify-content:center; }
-  .act svg { width:1.6rem; height:1.6rem; display:block; }
-  .act.sm { width:1.95rem; height:1.95rem; }
-  .act.sm svg { width:1.2rem; height:1.2rem; }
+  .act { flex:none; color:var(--kg); display:flex; align-items:center; justify-content:center; }
+  .act svg { width:2.3rem; height:2.3rem; display:block; }
+  .act.sm svg { width:1.7rem; height:1.7rem; }
   .actrow { display:flex; gap:.18rem; justify-content:center; }
   .mdot { width:.5rem; height:.5rem; border-radius:50%; background:var(--mut); opacity:.5; }
 
@@ -149,7 +145,7 @@
 
   <div id="top">
     <div id="toprow">
-      <div><div id="remainval">—</div><div id="remainlbl">kcal rămase</div></div>
+      <div><div id="remainval">—</div><div id="remainlbl">din 1.770 kcal</div></div>
       <div id="protbox"><div id="protval">—</div><div id="protlbl">proteină din 200</div></div>
     </div>
     <div id="mealbar"></div>
@@ -343,13 +339,14 @@ function clockSvg(day){
   var txt = cssVar("--txt"), mut = cssVar("--mut");
   var R = 40, C = 2*Math.PI*R;
   var s = '<svg class="clock" viewBox="0 0 100 100">';
-  /* ticks at 0/3/6/9 */
+  /* 12h ticks; 12 o'clock bold + longer */
   for (var t = 0; t < 12; t++) {
-    var a = t * Math.PI/6, major = (t % 3 === 0);
-    var r1 = major ? 44 : 46.5;
+    var a = t * Math.PI/6, noon = (t === 0), major = (t % 3 === 0);
+    var r1 = noon ? 41.5 : (major ? 44.5 : 46.5);
     s += '<line x1="' + (50 + r1*Math.sin(a)).toFixed(1) + '" y1="' + (50 - r1*Math.cos(a)).toFixed(1)
        + '" x2="' + (50 + 49*Math.sin(a)).toFixed(1) + '" y2="' + (50 - 49*Math.cos(a)).toFixed(1)
-       + '" stroke="' + mut + '" stroke-width="' + (major ? 2.4 : 1.4) + '" stroke-linecap="round"/>';
+       + '" stroke="' + (noon ? txt : mut) + '" stroke-width="' + (noon ? 4 : (major ? 2.2 : 1.3))
+       + '" stroke-linecap="round"/>';
   }
   s += '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + track + '" stroke-width="9"/>';
   if (h != null) {
@@ -368,28 +365,14 @@ function clockSvg(day){
        + '" fill="none" stroke="' + bar + '" stroke-width="9" stroke-linecap="round"'
        + ' stroke-dasharray="' + (lenFrac*C).toFixed(1) + ' ' + C.toFixed(1)
        + '" stroke-dashoffset="' + (-startFrac*C).toFixed(1) + '"/></g>';
-    s += '<text x="50" y="57" text-anchor="middle" font-size="25" font-weight="900" fill="'
-       + txt + '">' + fmtSleepNum(h) + '</text>';
+    s += '<text x="50" y="57" text-anchor="middle" font-size="23" font-weight="800" fill="'
+       + txt + '">' + fmtSleepNum(h) + 'h</text>';
   } else {
     s += '<text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="'
        + mut + '">—</text>';
   }
   return s + '</svg>';
 }
-function pringSvg(prot, tintaP){
-  var track = cssVar("--track"), mint = cssVar("--mint"), bun = cssVar("--bun");
-  var R = 40, C = 2*Math.PI*R;
-  var pf = prot == null ? 0 : Math.min(1, prot / tintaP);
-  var s = '<svg class="pring" viewBox="0 0 100 100"><g transform="rotate(-90 50 50)">'
-    + '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + track + '" stroke-width="13"/>';
-  if (pf > 0) {
-    s += '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="'
-       + (prot >= tintaP ? bun : mint) + '" stroke-width="13" stroke-linecap="round"'
-       + ' stroke-dasharray="' + (pf*C).toFixed(1) + ' ' + C.toFixed(1) + '"/>';
-  }
-  return s + '</g></svg>';
-}
-
 function render(p){
   document.body.className = (p.theme === "dark" ? "dark" : "light")
     + (p.loading ? " loading" : "") + (p.error ? " error" : "");
@@ -416,12 +399,11 @@ function render(p){
   /* skeleton / no data: placeholders, never a background-only page */
   if (!d) {
     el("remainval").className = ""; el("remainval").innerHTML = '<span class="gry">…</span>';
-    el("remainlbl").textContent = "kcal rămase";
+    el("remainlbl").textContent = "din 1.770 kcal";
     el("protval").textContent = "—"; el("protlbl").textContent = "proteină din 200";
     el("mealbar").innerHTML = '<div class="seg rest" style="flex:1"></div>';
     el("mealcols").innerHTML = MEALS.map(function(m){
-      return '<div class="mcol zero"><div class="mv"><span class="dot" style="background:var('
-        + m.color + ')"></span>0</div><div class="mn">' + m.name + '</div></div>';
+      return '<div class="mcol zero"><div class="mv">0</div><div class="mn">' + m.name + '</div></div>';
     }).join("");
     ["dayhead","rowkg","rowkcal","rowprot","rowsomn","rowact"].forEach(function(id){
       el(id).innerHTML = "";
@@ -437,11 +419,11 @@ function render(p){
   (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
 
   /* ===== TOP ===== */
-  el("remainval").className = over ? "over" : "";
-  el("remainval").textContent = (over ? "+" : "") + fmtInt(Math.abs(tinta - kcal));
-  el("remainlbl").textContent = over ? "kcal peste" : "kcal rămase";
+  el("remainval").className = "";
+  el("remainval").textContent = fmtInt(kcal);
+  el("remainlbl").textContent = "din " + fmtInt(tinta) + " kcal";
   el("protval").className = prot >= tintaP ? "done" : "";
-  el("protval").textContent = fmtInt(prot) + " g";
+  el("protval").innerHTML = fmtInt(prot) + ' <small>g</small>';
   el("protlbl").textContent = "proteină din " + tintaP;
   var barHtml = "", colsHtml = "";
   MEALS.forEach(function(m){
@@ -453,8 +435,7 @@ function render(p){
         + ';background:var(' + m.color + ')"></div>';
     }
     colsHtml += '<div class="mcol' + (logged ? "" : " zero") + '">'
-      + '<div class="mv"><span class="dot" style="background:var(' + m.color + ')"></span>'
-      + (logged ? fmtInt(meal.kcal) : "0") + '</div>'
+      + '<div class="mv">' + (logged ? fmtInt(meal.kcal) : "0") + '</div>'
       + '<div class="mn">' + m.name + '</div></div>';
   });
   var restFrac = Math.max(0, 1 - Math.min(kcal, tinta) / tinta);
@@ -529,45 +510,54 @@ function render(p){
         }).join("")
       + '</svg>';
   }
-  var trendDelta = pts.length >= 2 ? pts[pts.length-1].kg - pts[0].kg : null;
   var kgDate = parseDate(d.kg_data);
-  var kgSub = (kgDate && sel && kgDate.getTime() !== sel.getTime())
-    ? "cântărit " + fmtDay(kgDate)
-    : (trendDelta != null ? '<span class="' + deltaCls(trendDelta) + '">'
-        + fmtDelta(trendDelta) + '</span> / 7 zile' : "");
+  var FULLDAYS = ["duminică","luni","marți","miercuri","joi","vineri","sâmbătă"];
+  var kgSub = "kg" + (kgDate ? ", " + FULLDAYS[kgDate.getDay()] : "");
   el("rowkg").innerHTML =
-      '<div class="rlbl"><span id="kgval">' + fmtKg(d.kg) + ' <small>kg</small></span>'
+      '<div class="rlbl"><span id="kgval">' + fmtKg(d.kg) + '</span>'
     + '<small>' + kgSub + '</small></div>' + trendSvg;
 
-  /* kcal vs target */
-  el("rowkcal").innerHTML = '<div class="rlbl">Calorii<small>sub țintă</small></div>'
+  /* kcal delta bars vs dashed target line */
+  var maxDelta = 650;
+  el("rowkcal").innerHTML = '<div class="targetline"></div>'
+    + '<div class="rlbl">Calorii<small>față de țintă</small></div>'
     + serie.map(function(day){
         if (day.kcal == null) {
-          return '<div class="cell"><div class="kcirc none"></div><div class="sub">&nbsp;</div></div>';
+          return '<div class="cell"><div class="kchart"></div><div class="sub muted">—</div></div>';
         }
         var diff = Math.round(day.kcal - tinta);
-        var under = diff <= 0;
-        return '<div class="cell"><div class="kcirc ' + (under ? "under" : "over") + '">'
-          + (under ? "✓" : "!") + '</div>'
-          + '<div class="sub ' + (under ? "grn" : "red") + '">'
+        var overD = diff > 0;
+        var bh = Math.max(0.16, Math.min(1, Math.abs(diff)/maxDelta) * 1.42);
+        return '<div class="cell"><div class="kchart"><div class="kbar '
+          + (overD ? "over" : "under") + '" style="height:' + bh.toFixed(2) + 'rem"></div></div>'
+          + '<div class="sub ' + (overD ? "red" : "grn") + '">'
           + (diff > 0 ? "+" : "−") + fmtInt(Math.abs(diff)) + '</div></div>';
       }).join("");
 
-  /* protein % of target */
-  el("rowprot").innerHTML = '<div class="rlbl">Proteină<small>din ' + tintaP + ' g</small></div>'
+  /* protein pills toward dashed target; deeper green when closer */
+  el("rowprot").innerHTML = '<div class="targetline"></div>'
+    + '<div class="rlbl">Proteină<small>din ' + tintaP + ' g</small></div>'
     + serie.map(function(day){
         if (day.proteine == null) {
-          return '<div class="cell">' + pringSvg(null, tintaP)
-            + '<div class="sub muted">—</div></div>';
+          return '<div class="cell"><div class="pchart"></div><div class="sub muted">—</div></div>';
         }
-        var pct = Math.round(day.proteine / tintaP * 100);
-        return '<div class="cell">' + pringSvg(day.proteine, tintaP)
+        var ratio = Math.min(1, day.proteine / tintaP);
+        var mix = Math.round(30 + 70*ratio);
+        return '<div class="cell"><div class="pchart"><div class="pbar" style="height:'
+          + (ratio*100).toFixed(0) + '%;background:color-mix(in srgb, var(--mint) '
+          + mix + '%, var(--card))"></div></div>'
           + '<div class="sub' + (day.proteine >= tintaP ? " grn" : "") + '">'
-          + pct + '%</div></div>';
+          + fmtInt(day.proteine) + '</div></div>';
       }).join("");
 
   /* sleep clock faces */
-  el("rowsomn").innerHTML = '<div class="rlbl">Somn<small>ore</small></div>'
+  var selDay = serie[serie.length-1] || {};
+  var fmtClock = function(v){ var m = parseClock(v); if (m == null) return null;
+    var hh = Math.floor(m/60), mm = m % 60;
+    return (hh<10?"0":"") + hh + ":" + (mm<10?"0":"") + mm; };
+  var c1 = fmtClock(selDay.ora_culcare), c2 = fmtClock(selDay.ora_trezire);
+  var somnSub = (c1 && c2) ? c1 + "–" + c2 : "ore";
+  el("rowsomn").innerHTML = '<div class="rlbl">Somn<small>' + somnSub + '</small></div>'
     + serie.map(function(day){
         return '<div class="cell">' + clockSvg(day) + '</div>';
       }).join("");
@@ -606,16 +596,16 @@ if (!window.KG) {
       azi:"2026-12-30", tinta_kcal:1770, tinta_prot:200,
       generat_la:"2026-12-30T17:14:00Z",
       mese:[
-        {data:"2026-12-24",masa:"pranz",calorii_kcal:1890,proteine_g:150},
-        {data:"2026-12-25",masa:"pranz",calorii_kcal:1955,proteine_g:140},
-        {data:"2026-12-26",masa:"pranz",calorii_kcal:1820,proteine_g:165},
-        {data:"2026-12-27",masa:"pranz",calorii_kcal:1855,proteine_g:175},
-        {data:"2026-12-28",masa:"pranz",calorii_kcal:1639,proteine_g:185},
-        {data:"2026-12-29",masa:"pranz",calorii_kcal:1860,proteine_g:155},
+        {data:"2026-12-24",masa:"pranz",calorii_kcal:1910,proteine_g:140},
+        {data:"2026-12-25",masa:"pranz",calorii_kcal:2274,proteine_g:162},
+        {data:"2026-12-26",masa:"pranz",calorii_kcal:2096,proteine_g:135},
+        {data:"2026-12-27",masa:"pranz",calorii_kcal:2399,proteine_g:179},
+        {data:"2026-12-28",masa:"pranz",calorii_kcal:1639,proteine_g:125},
+        {data:"2026-12-29",masa:"pranz",calorii_kcal:1932,proteine_g:147},
         {data:"2026-12-30",masa:"mic_dejun",calorii_kcal:400,proteine_g:35},
         {data:"2026-12-30",masa:"pranz",calorii_kcal:813,proteine_g:70},
         {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:253,proteine_g:34},
-        {data:"2026-12-30",masa:"cina",calorii_kcal:272,proteine_g:34}],
+        {data:"2026-12-30",masa:"cina",calorii_kcal:327,proteine_g:45}],
       greutate:[
         {data:"2026-11-29",greutate_kg:102.3,ore_somn:7},
         {data:"2026-12-24",greutate_kg:99.1,ore_somn:7,ora_culcare:"00:30",ora_trezire:"07:30"},
@@ -624,7 +614,7 @@ if (!window.KG) {
         {data:"2026-12-27",greutate_kg:100.1,ore_somn:8,ora_culcare:"23:30",ora_trezire:"07:30"},
         {data:"2026-12-28",greutate_kg:99.8,ore_somn:9,ora_culcare:"22:45",ora_trezire:"07:45"},
         {data:"2026-12-29",greutate_kg:99.8,ore_somn:7,ora_culcare:"00:15",ora_trezire:"07:15"},
-        {data:"2026-12-30",greutate_kg:null,ore_somn:9,ora_culcare:"23:00",ora_trezire:"08:00"}],
+        {data:"2026-12-30",greutate_kg:null,ore_somn:9,ora_culcare:"00:00",ora_trezire:"09:00"}],
       activitati:[
         {data:"2026-12-26",tip_activitate:"inot"},
         {data:"2026-12-27",tip_activitate:"sala - full"}]
