@@ -20,11 +20,11 @@ object FallbackDashboard {
         val error = payload?.optString("error")?.takeIf { it.isNotBlank() && it != "null" }
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.RGB_565)
         val c = Canvas(bmp)
-        val bg = if (dark) Color.rgb(0x1d, 0x17, 0x12) else Color.rgb(0xff, 0xf6, 0xea)
-        val card = if (dark) Color.rgb(0x26, 0x1e, 0x18) else Color.WHITE
-        val text = if (dark) Color.rgb(0xf6, 0xec, 0xdd) else Color.rgb(0x22, 0x18, 0x12)
-        val orange = Color.rgb(0xf0, 0x78, 0x1e)
-        val green = Color.rgb(0x1d, 0x9e, 0x4b)
+        val bg = if (dark) Color.rgb(0x0d, 0x21, 0x38) else Color.rgb(0x3d, 0x7c, 0xcb)
+        val card = if (dark) Color.rgb(0x1b, 0x3a, 0x5c) else Color.rgb(0x5b, 0x9f, 0xe8)
+        val text = Color.WHITE
+        val orange = Color.WHITE
+        val green = Color.rgb(0x86, 0xef, 0xac)
         c.drawColor(bg)
         val pad = widthPx * 0.04f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -58,7 +58,7 @@ object FallbackDashboard {
         )
         // continuous bar 0..tinta
         val barL = pad * 1.8f; val barR = widthPx - pad * 1.8f; val barT = u * 51f
-        paint.color = if (dark) Color.rgb(0x3a, 0x2f, 0x26) else Color.rgb(0xec, 0xe2, 0xd4)
+        paint.color = Color.argb(90, 255, 255, 255)
         c.drawRect(barL, barT, barR, barT + u * 2.6f, paint)
         paint.color = orange
         val frac = (kcal.toFloat() / tinta).coerceIn(0f, 1f)

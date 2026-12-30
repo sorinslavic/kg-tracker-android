@@ -6,8 +6,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -27,6 +33,7 @@ import ro.sorin.kgtracker.data.FetchResult
 import ro.sorin.kgtracker.data.Prefs
 import ro.sorin.kgtracker.data.buildRenderPayload
 import ro.sorin.kgtracker.data.todayBucharest
+import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,10 +43,31 @@ import java.util.concurrent.atomic.AtomicInteger
  * page (docs/index.html on GitHub Pages) + invisible tap zones.
  * Plain AppWidgetProvider instead of Glance: Glance cannot host a WebView,
  * and a bitmap + zones is all this design needs.
+ *
+ * v2.5 hardening after the solid-blue widget (30 Dec, after a ‹/› tap):
+ * the loading render for an uncached day captured only the blue page
+ * background, black-detection waved it through, and slice delivery —
+ * full update resetting slices 1..n to GONE, then partials — could be
+ * interrupted/interleaved, leaving a few blue slices stretched over the
+ * whole widget (faint seam at 1/3 in Sorin's screenshot). Now:
+ *  - background-only renders are detected ([RenderCheck.isEmpty]) and
+ *    NEVER delivered; the previous good bitmap stays on screen;
+ *  - the loading state overlays a load bar on the previous bitmap
+ *    instead of rendering a data-less page;
+ *  - render+deliver is serialised ([renderMutex]) so taps, the periodic
+ *    worker and onUpdate can never interleave slice deliveries;
+ *  - once primed, slices are replaced in place via partial updates
+ *    only — an interruption leaves an old/new mix, never stretched
+ *    slices; each slice is retried and reported in the diagnostic.
  */
 object Refresher {
     private val fetchMutex = Mutex()
+    private val renderMutex = Mutex()
     private val generation = AtomicInteger(0)
+    private val loadingGeneration = AtomicInteger(0)
+
+    /** Bump when widget_layout.xml slice structure changes. */
+    private const val LAYOUT_VERSION = 25
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -70,19 +98,20 @@ object Refresher {
     }
 
     /**
-     * Sets a placeholder RemoteViews (no bitmap) on every widget NOW,
-     * synchronously. Called first in onUpdate so the widget always adds
-     * successfully, even offline / unconfigured / WebView broken; the
-     * rendered bitmap replaces it when ready.
+     * Sets a placeholder RemoteViews (no bitmap) on every widget that is
+     * not slice-primed yet, synchronously. A fresh widget always adds
+     * successfully, even offline / unconfigured / WebView broken; a
+     * primed widget keeps its current picture instead of flashing the
+     * placeholder on every system onUpdate.
      */
     fun showPlaceholder(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         for (id in widgetIds(context)) {
+            if (Prefs.primedSlices(context, id) != null) continue
             runCatching {
                 manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
-                    // Bright placeholder text only; no bitmap can cover it.
-                    for (sid in sliceIds) setViewVisibility(sid, android.view.View.GONE)
-                    setViewVisibility(R.id.widget_placeholder, android.view.View.VISIBLE)
+                    for (sid in sliceIds) setViewVisibility(sid, View.GONE)
+                    setViewVisibility(R.id.widget_placeholder, View.VISIBLE)
                 })
             }
         }
@@ -109,95 +138,205 @@ object Refresher {
         )
     }
 
-    /** Renders every widget instance with current cache/state. */
-    suspend fun renderAll(context: Context, loading: Boolean, error: String? = null) {
-        val ids = widgetIds(context)
-        if (ids.isEmpty()) return
-        val html = HtmlSource.local(context)
-        val payload = currentPayload(context, loading, error)
-        val manager = AppWidgetManager.getInstance(context)
-        for (id in ids) {
-            val plan = bitmapPlan(context, manager.getAppWidgetOptions(id))
-            val (w, h) = plan.width to plan.height
-            val dark = isDark(context)
-            val result = Renderer.render(context, html, payload, w, h, dark)
-            val bitmap = if (result.usable) {
-                Prefs.setRenderStatus(
-                    context,
-                    "OK · HTML ${w}x$h · ${plan.slices} felii · ready=${result.readyFired} · " +
-                        "negru=${(result.blackRatio * 100).toInt()}%",
-                )
-                result.bitmap!!
-            } else {
-                // NEVER send a black bitmap: native-drawn dashboard instead.
-                Prefs.setRenderStatus(
-                    context,
-                    "REZERVĂ nativă · ${w}x$h · ${plan.slices} felii · ready=${result.readyFired} · " +
-                        "negru=${(result.blackRatio * 100).toInt()}% · ${result.error ?: ""}",
-                )
-                FallbackDashboard.draw(payload, w, h, dark)
-            }
-            val delivery = deliverSliced(context, manager, id, bitmap, plan.slices)
-            val sent = delivery.isSuccess
-            // Delivery result into the diagnostic line: rendering OK but a
-            // black widget means delivery/display failed, and that must be
-            // visible instead of swallowed by runCatching.
-            Prefs.setRenderStatus(
-                context,
-                (Prefs.renderStatus(context)?.substringAfter(" · ") ?: "randare") +
-                    " · livrare=" + (if (sent) "OK" else
-                        "EȘEC ${delivery.exceptionOrNull()?.javaClass?.simpleName}") +
-                    " · widgeturi=${ids.size} id=$id",
-            )
-            if (!sent) {
-                // Last resort: one small bitmap in slice_0 (old v2.1 size),
-                // still better than a black box.
-                val small = android.graphics.Bitmap.createScaledBitmap(
-                    bitmap, 449, 756, true)
-                runCatching {
-                    manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
-                        setViewVisibility(R.id.widget_placeholder, android.view.View.GONE)
-                        setViewVisibility(R.id.slice_0, android.view.View.VISIBLE)
-                        setImageViewBitmap(R.id.slice_0, small)
-                    })
+    // --- previous good bitmap: the widget never goes blank/blue ---
+    private fun lastGoodFile(context: Context, widgetId: Int) =
+        File(context.filesDir, "last_good_$widgetId.png")
+
+    private suspend fun saveLastGood(context: Context, widgetId: Int, bitmap: Bitmap) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                lastGoodFile(context, widgetId).outputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 }
             }
         }
     }
 
+    private fun loadLastGood(context: Context, widgetId: Int): Bitmap? =
+        runCatching {
+            val f = lastGoodFile(context, widgetId)
+            if (!f.exists()) null
+            else BitmapFactory.decodeFile(f.absolutePath)
+                ?.let { if (it.config == Bitmap.Config.RGB_565) it
+                        else it.copy(Bitmap.Config.RGB_565, false) }
+        }.getOrNull()
+
+    /** Previous picture + white load bar on top: instant tap feedback. */
+    private fun withLoadBar(bitmap: Bitmap): Bitmap {
+        val copy = bitmap.copy(Bitmap.Config.RGB_565, true)
+        val canvas = Canvas(copy)
+        val paint = Paint().apply { color = Color.WHITE }
+        val barH = (copy.height * 0.006f).coerceAtLeast(6f)
+        canvas.drawRect(0f, 0f, copy.width * 0.38f, barH, paint)
+        return copy
+    }
+
+    /**
+     * Renders every widget instance with current cache/state.
+     * [source] labels the diagnostic line (nav/refresh/periodic/manual).
+     * Loading renders carry a [loadingGen] token: if a newer tap has
+     * superseded this one by the time the mutex frees, it is skipped
+     * instead of painting stale feedback.
+     */
+    suspend fun renderAll(
+        context: Context,
+        loading: Boolean,
+        error: String? = null,
+        source: String = "manual",
+        loadingGen: Int? = null,
+    ) {
+        val ids = widgetIds(context)
+        if (ids.isEmpty()) return
+        renderMutex.withLock {
+            if (loading && loadingGen != null &&
+                loadingGen < loadingGeneration.get()
+            ) return
+            val html = HtmlSource.local(context)
+            val payload = currentPayload(context, loading, error)
+            val selected = Nav.effective(Prefs.selectedDate(context), todayBucharest())
+            val hasData = Prefs.cachedJsonFor(context, selected) != null
+            val manager = AppWidgetManager.getInstance(context)
+            for (id in ids) {
+                val plan = bitmapPlan(context, manager.getAppWidgetOptions(id))
+                val (w, h) = plan.width to plan.height
+                val dark = isDark(context)
+                val previous = loadLastGood(context, id)
+                    ?.takeIf { it.width == w && it.height == h }
+
+                // Loading with nothing cached for the target day: do NOT
+                // render a data-less page (that was the solid blue).
+                // Keep the previous picture, load bar on top.
+                if (loading && !hasData && previous != null) {
+                    val report = deliverSliced(
+                        context, manager, id, withLoadBar(previous), plan.slices)
+                    Prefs.setRenderStatus(context,
+                        "$source · loading peste anterior · ${report.describe()}" +
+                            " · widgeturi=${ids.size} id=$id")
+                    continue
+                }
+
+                val result = Renderer.render(context, html, payload, w, h, dark)
+                val edgesPct = (result.edgeRatio * 100).toInt()
+                val (bitmap, what) = when {
+                    result.usable -> {
+                        saveLastGood(context, id, result.bitmap!!)
+                        result.bitmap to
+                            "OK · HTML ${w}x$h · muchii=$edgesPct% · ready=${result.readyFired}"
+                    }
+                    previous != null ->
+                        // Empty/black render rejected: previous stays.
+                        (if (loading) withLoadBar(previous) else previous) to
+                            "GOL respins · muchii=$edgesPct% · " +
+                            "negru=${(result.blackRatio * 100).toInt()}% · păstrat anterior"
+                    else ->
+                        FallbackDashboard.draw(payload, w, h, dark) to
+                            "REZERVĂ nativă · ${w}x$h · muchii=$edgesPct% · " +
+                            "negru=${(result.blackRatio * 100).toInt()}% · ${result.error ?: ""}"
+                }
+                val report = deliverSliced(context, manager, id, bitmap, plan.slices)
+                Prefs.setRenderStatus(context,
+                    "$source · $what · ${report.describe()}" +
+                        " · widgeturi=${ids.size} id=$id")
+                if (!report.complete) {
+                    // Last resort: one small bitmap in slice_0 (v2.1 size),
+                    // still better than stretched slices.
+                    val small = Bitmap.createScaledBitmap(bitmap, 449, 756, true)
+                    runCatching {
+                        manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                            setViewVisibility(R.id.widget_placeholder, View.GONE)
+                            setViewVisibility(R.id.slice_0, View.VISIBLE)
+                            for (i in 1 until sliceIds.size)
+                                setViewVisibility(sliceIds[i], View.GONE)
+                            setImageViewBitmap(R.id.slice_0, small)
+                        })
+                        Prefs.setPrimedSlices(context, id, null)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Per-slice delivery outcome, for the diagnostic line. */
+    data class DeliveryReport(val sent: Int, val total: Int, val failures: List<String>) {
+        val complete: Boolean get() = sent == total
+        fun describe(): String =
+            "felii=$sent/$total" +
+                if (failures.isEmpty()) " livrare=OK"
+                else " livrare=EȘEC ${failures.joinToString(",")}"
+    }
+
     /**
      * Delivers [bitmap] as [slices] horizontal slices, ONE Binder
-     * transaction per slice: slice 0 in the full update (which also
-     * resets every other slice to GONE and hides the placeholder),
-     * slices 1..n-1 via partiallyUpdateAppWidget. Putting all slices in
-     * a single RemoteViews would parcel the full multi-MB total at once
-     * and the launcher would refuse it again.
+     * transaction per slice (see [BitmapBudget]).
+     *
+     * Primed widget (a full update already landed for this slice count):
+     * partial updates only, each slice replaced in place. Interruption
+     * (process death, Binder refusal) leaves an old/new mix — always a
+     * complete picture. Unprimed: full update first (slice 0 + tap zones
+     * + visibility), then partials 1..n-1, then mark primed.
+     * Every slice is retried once; failures are reported, never swallowed.
      */
     private fun deliverSliced(
         context: Context,
         manager: AppWidgetManager,
         widgetId: Int,
-        bitmap: android.graphics.Bitmap,
+        bitmap: Bitmap,
         slices: Int,
-    ): Result<Unit> = runCatching {
+    ): DeliveryReport {
         val n = slices.coerceIn(1, sliceIds.size)
         val sliceH = bitmap.height / n
-        fun slice(i: Int) = android.graphics.Bitmap.createBitmap(
+        fun slice(i: Int) = Bitmap.createBitmap(
             bitmap, 0, i * sliceH, bitmap.width,
             if (i == n - 1) bitmap.height - i * sliceH else sliceH,
         )
-        manager.updateAppWidget(widgetId, buildRemoteViews(context, widgetId).apply {
-            setViewVisibility(R.id.widget_placeholder, android.view.View.GONE)
-            setViewVisibility(R.id.slice_0, android.view.View.VISIBLE)
-            setImageViewBitmap(R.id.slice_0, slice(0))
-        })
-        for (i in 1 until n) {
-            val partial = RemoteViews(context.packageName, R.layout.widget_layout).apply {
-                setViewVisibility(sliceIds[i], android.view.View.VISIBLE)
-                setImageViewBitmap(sliceIds[i], slice(i))
+        val primedKey = "$n:$LAYOUT_VERSION"
+        val primed = Prefs.primedSlices(context, widgetId) == primedKey
+        val failures = mutableListOf<String>()
+        var sent = 0
+
+        fun sendSlice(i: Int): Boolean {
+            repeat(2) { attempt ->
+                val r = runCatching {
+                    val partial = RemoteViews(context.packageName, R.layout.widget_layout).apply {
+                        setViewVisibility(R.id.widget_placeholder, View.GONE)
+                        setViewVisibility(sliceIds[i], View.VISIBLE)
+                        setImageViewBitmap(sliceIds[i], slice(i))
+                    }
+                    manager.partiallyUpdateAppWidget(widgetId, partial)
+                }
+                if (r.isSuccess) return true
+                if (attempt == 1) failures +=
+                    "felia$i:${r.exceptionOrNull()?.javaClass?.simpleName}"
             }
-            manager.partiallyUpdateAppWidget(widgetId, partial)
+            return false
         }
+
+        if (primed) {
+            for (i in 0 until n) if (sendSlice(i)) sent++
+            if (sent == n) return DeliveryReport(sent, n, failures)
+            // Partial-only path is broken (launcher lost the views?):
+            // fall through to a full re-prime below.
+            failures.clear(); sent = 0
+        }
+
+        val full = runCatching {
+            manager.updateAppWidget(widgetId, buildRemoteViews(context, widgetId).apply {
+                setViewVisibility(R.id.widget_placeholder, View.GONE)
+                setViewVisibility(R.id.slice_0, View.VISIBLE)
+                for (i in 1 until sliceIds.size)
+                    setViewVisibility(sliceIds[i], View.GONE)
+                setImageViewBitmap(R.id.slice_0, slice(0))
+            })
+        }
+        if (full.isFailure) {
+            failures += "full:${full.exceptionOrNull()?.javaClass?.simpleName}"
+            return DeliveryReport(0, n, failures)
+        }
+        sent = 1
+        for (i in 1 until n) if (sendSlice(i)) sent++
+        if (sent == n) Prefs.setPrimedSlices(context, widgetId, primedKey)
+        else Prefs.setPrimedSlices(context, widgetId, null)
+        return DeliveryReport(sent, n, failures)
     }
 
     private fun actionIntent(context: Context, action: String, widgetId: Int): PendingIntent {
@@ -241,7 +380,7 @@ object Refresher {
      * cache and re-renders. Serialised so rapid taps queue; a superseded
      * fetch only fills the per-day cache and leaves the newest tap to render.
      */
-    suspend fun refresh(context: Context, date: LocalDate?): Boolean {
+    suspend fun refresh(context: Context, date: LocalDate?, source: String = "periodic"): Boolean {
         val gen = generation.incrementAndGet()
         return fetchMutex.withLock {
             val effective = date ?: todayBucharest()
@@ -268,13 +407,13 @@ object Refresher {
             }
             if (gen == generation.get()) {
                 Prefs.setLoading(context, false)
-                renderAll(context, loading = false)
+                renderAll(context, loading = false, source = source)
             }
             ok
         }
     }
 
-    /** ‹ / › tap: instant loading render with the target day, then fetch. */
+    /** ‹ / › tap: instant loading feedback, then fetch the target day. */
     suspend fun navigate(context: Context, forward: Boolean) {
         val today = todayBucharest()
         val selected = Prefs.selectedDate(context)
@@ -283,15 +422,17 @@ object Refresher {
         if (!changed) return
         Prefs.setSelectedDate(context, target)
         Prefs.setLoading(context, true)
-        renderAll(context, loading = true)
-        refresh(context, target)
+        val gen = loadingGeneration.incrementAndGet()
+        renderAll(context, loading = true, source = "nav", loadingGen = gen)
+        refresh(context, target, source = "nav")
     }
 
-    /** ↻ tap: instant loading render, then fetch the shown day. */
+    /** ↻ tap: instant loading feedback, then fetch the shown day. */
     suspend fun manualRefresh(context: Context) {
         Prefs.setLoading(context, true)
-        renderAll(context, loading = true)
-        refresh(context, Prefs.selectedDate(context))
+        val gen = loadingGeneration.incrementAndGet()
+        renderAll(context, loading = true, source = "refresh", loadingGen = gen)
+        refresh(context, Prefs.selectedDate(context), source = "refresh")
     }
 
     fun schedulePeriodic(context: Context) {
@@ -312,7 +453,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) :
         // Periodic refresh follows today unless the user pinned a past day.
         // It also picks up new hosted HTML, so layout updates land by themselves.
         val selected = Prefs.selectedDate(applicationContext)
-        val ok = Refresher.refresh(applicationContext, selected)
+        val ok = Refresher.refresh(applicationContext, selected, source = "periodic")
         return if (ok) Result.success() else Result.retry()
     }
 }

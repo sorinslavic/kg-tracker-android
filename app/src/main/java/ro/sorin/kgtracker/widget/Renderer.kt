@@ -27,8 +27,12 @@ data class RenderResult(
     val readyFired: Boolean,
     val blackRatio: Double,
     val error: String?,
+    /** Content-edge ratio; ~0 means background-only capture (solid blue). */
+    val edgeRatio: Double = 0.0,
 ) {
-    val usable: Boolean get() = bitmap != null && blackRatio <= 0.92
+    val usable: Boolean
+        get() = bitmap != null && blackRatio <= 0.92 &&
+            edgeRatio >= RenderCheck.MIN_EDGE_RATIO
 }
 
 /**
@@ -37,11 +41,16 @@ data class RenderResult(
  * v2.2 hardening after the widget showed pure black on Sorin's Samsung:
  * the page body is opaque, but an unattached WebView can draw a black
  * frame if the compositor hasn't produced one yet. So: opaque theme
- * background filled into the bitmap BEFORE draw (worst case is a themed
- * blank, never black), longer settle after KG.ready, pixel sampling to
- * detect a black frame, and one retry with an even longer settle. The
- * caller falls back to a native-drawn dashboard if still unusable —
- * a black bitmap is never sent to the launcher.
+ * background filled into the bitmap BEFORE draw, longer settle after
+ * KG.ready, pixel sampling to detect a black frame, and one retry with
+ * an even longer settle.
+ *
+ * v2.5: same story in blue. The loading render for an uncached day
+ * captured only the page background before cards/text painted, and
+ * black-detection waved it through. Sampling now also measures content
+ * edges ([RenderCheck.edgeRatio]); a background-only bitmap is retried,
+ * then rejected — the caller keeps the previous good bitmap instead of
+ * covering it with solid colour.
  */
 object Renderer {
     private val mutex = Mutex()
@@ -77,20 +86,21 @@ object Renderer {
         return wv
     }
 
-    private fun samplePixels(bitmap: Bitmap): IntArray {
-        val stepX = (bitmap.width / 24).coerceAtLeast(1)
-        val stepY = (bitmap.height / 24).coerceAtLeast(1)
-        val out = ArrayList<Int>(600)
-        var y = stepY / 2
-        while (y < bitmap.height) {
-            var x = stepX / 2
-            while (x < bitmap.width) {
-                out.add(bitmap.getPixel(x, y))
-                x += stepX
+    /** Sampled pixel grid (row-major) + its column count, for RenderCheck. */
+    private fun sampleGrid(bitmap: Bitmap): Pair<IntArray, Int> {
+        val cols = 48
+        val rows = 48
+        val out = IntArray(cols * rows)
+        for (r in 0 until rows) {
+            val y = ((r + 0.5) * bitmap.height / rows).toInt()
+                .coerceIn(0, bitmap.height - 1)
+            for (c in 0 until cols) {
+                val x = ((c + 0.5) * bitmap.width / cols).toInt()
+                    .coerceIn(0, bitmap.width - 1)
+                out[r * cols + c] = bitmap.getPixel(x, y)
             }
-            y += stepY
         }
-        return out.toIntArray()
+        return out to cols
     }
 
     suspend fun render(
@@ -123,7 +133,8 @@ object Renderer {
         lastWebError = null
         return runCatching {
             val wv = obtain(context)
-            val bg = if (darkTheme) Color.rgb(0x1d, 0x17, 0x12) else Color.rgb(0xff, 0xf6, 0xea)
+            // Match the blue page theme (docs/index.html body background).
+            val bg = if (darkTheme) Color.rgb(0x0d, 0x21, 0x38) else Color.rgb(0x3d, 0x7c, 0xcb)
             wv.setBackgroundColor(bg)
             wv.onResume()
             wv.resumeTimers()
@@ -160,7 +171,11 @@ object Renderer {
             canvas.drawColor(bg) // never black, even if the page didn't paint
             wv.draw(canvas)
             pending = null
-            RenderResult(bitmap, ready, RenderCheck.blackRatio(samplePixels(bitmap)), lastWebError)
+            val (grid, cols) = sampleGrid(bitmap)
+            RenderResult(
+                bitmap, ready, RenderCheck.blackRatio(grid), lastWebError,
+                edgeRatio = RenderCheck.edgeRatio(grid, cols),
+            )
         }.getOrElse { e ->
             pending = null
             RenderResult(null, false, 1.0, "Renderer: ${e.message}")

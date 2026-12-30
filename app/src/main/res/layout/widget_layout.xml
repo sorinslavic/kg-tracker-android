@@ -7,7 +7,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FFF3E0">
+    android:background="#3D7CCB">
     <!-- BRIGHT placeholder, ImageView starts GONE: never a black box,
          even before the first render or if rendering fails entirely. -->
     <TextView
@@ -18,8 +18,8 @@
         android:text="KG Tracker\nse încarcă…"
         android:textSize="20sp"
         android:textStyle="bold"
-        android:textColor="#9A3412"
-        android:background="#FFF3E0" />
+        android:textColor="#FFFFFF"
+        android:background="#3D7CCB" />
     <!-- v2.4 sharpness: full-res bitmap cut into horizontal slices, each
          delivered in its own Binder transaction (partial update). Equal
          weights = equal slice heights; unused slices stay GONE. -->

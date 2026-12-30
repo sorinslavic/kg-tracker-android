@@ -111,6 +111,21 @@ object Prefs {
         cache(context).edit().putBoolean("stale", true).putString("error", error).apply()
     }
 
+    // --- slice delivery priming (v2.5) ---
+    // After one full update + partials, the launcher holds all slice
+    // ImageViews, so later deliveries can be partials-only (replace each
+    // slice in place; an interruption leaves an old/new mix, never a
+    // stretched single slice). Value: "<slices>:<layoutVersion>".
+    fun primedSlices(context: Context, widgetId: Int): String? =
+        cache(context).getString("primed_$widgetId", null)
+
+    fun setPrimedSlices(context: Context, widgetId: Int, value: String?) {
+        cache(context).edit().apply {
+            if (value == null) remove("primed_$widgetId")
+            else putString("primed_$widgetId", value)
+        }.apply()
+    }
+
     // --- last widget render status, shown in the app so failures are visible ---
     fun setRenderStatus(context: Context, status: String) {
         cache(context).edit()

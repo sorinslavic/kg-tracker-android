@@ -207,4 +207,53 @@ class DataTest {
         assertTrue(!RenderCheck.isBlack(dark))
         assertTrue(RenderCheck.isBlack(IntArray(0)))
     }
+
+    @Test fun emptyBlueRenderDetection() {
+        // v2.5 regression (30 Dec): after a ‹/› tap the loading render
+        // captured only the blue page background; black-detection passed
+        // it and the widget went solid blue. A background-only gradient
+        // must be detected as empty and never delivered.
+        val cols = 48; val rows = 48
+        fun argb(r: Int, g: Int, b: Int) =
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        // Smooth blue gradient #5b9fe8 -> #356fb4 (page background only).
+        val gradient = IntArray(cols * rows) { i ->
+            val t = (i / cols).toDouble() / (rows - 1)
+            argb(
+                (0x5b + (0x35 - 0x5b) * t).toInt(),
+                (0x9f + (0x6f - 0x9f) * t).toInt(),
+                (0xe8 + (0xb4 - 0xe8) * t).toInt(),
+            )
+        }
+        assertTrue("gradient edges=${RenderCheck.edgeRatio(gradient, cols)}",
+            RenderCheck.isEmpty(gradient, cols))
+        assertTrue(RenderCheck.isUnusable(gradient, cols))
+        assertTrue(!RenderCheck.isBlack(gradient)) // old check waved it through
+        // Solid blue, exactly Sorin's screenshot.
+        val solid = IntArray(cols * rows) { argb(0x3d, 0x7c, 0xcb) }
+        assertTrue(RenderCheck.isEmpty(solid, cols))
+        // Painted dashboard: blue bg, glass cards, white text blocks.
+        val content = IntArray(cols * rows) { i ->
+            val x = i % cols; val y = i / cols
+            when {
+                y % 12 == 0 -> argb(0xff, 0xff, 0xff)          // card borders
+                x in 4..20 && y % 12 in 3..5 -> argb(0xff, 0xff, 0xff) // text
+                x in 2..45 && y % 12 in 1..10 -> argb(0x6f, 0xab, 0xe9) // card
+                else -> argb(0x3d, 0x7c, 0xcb)                 // background
+            }
+        }
+        assertTrue("content edges=${RenderCheck.edgeRatio(content, cols)}",
+            !RenderCheck.isEmpty(content, cols))
+        assertTrue(!RenderCheck.isUnusable(content, cols))
+        // Dark theme content likewise.
+        val darkContent = IntArray(cols * rows) { i ->
+            val x = i % cols; val y = i / cols
+            if (x in 4..20 && y % 12 in 3..5) argb(0xff, 0xff, 0xff)
+            else if (x in 2..45 && y % 12 in 1..10) argb(0x1b, 0x3a, 0x5c)
+            else argb(0x0d, 0x21, 0x38)
+        }
+        assertTrue(!RenderCheck.isUnusable(darkContent, cols))
+        // Degenerate input is unusable, never delivered.
+        assertTrue(RenderCheck.isUnusable(IntArray(0), cols))
+    }
 }
