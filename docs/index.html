@@ -7,135 +7,131 @@
 <!--
   KG Tracker widget page. Hosted on GitHub Pages, rendered offscreen by the
   Android app into the home-screen widget bitmap. Edit + push = new layout,
-  no APK reinstall. Contains NO credentials: the app injects dashboard data
-  via render(payload). Tap zones (fractions of widget width, header row):
-  prev [0,.14) · next [.61,.74) · refresh [.74,.87) · claude [.87,1]
-  Header row height fraction: 0.42/6.42 of the grid. Keep in sync with
-  TapZones in the Android code.
+  no APK reinstall. Contains NO credentials: the app injects data via
+  render(payload). Design: Claude RING variant chosen by Sorin 30 Dec 2026,
+  without useless labels. Theme pair chosen by Sorin 30 Dec 2026:
+  dark = "4 Grafit", light = "6 Zăpadă" (CSS variables below). Tap zones (fractions of
+  widget width, header): prev [0,.14) · next [.61,.74) · refresh [.74,.87)
+  · claude [.87,1]. Header row = 0.42fr of 6.42fr total. Sync: TapZones.kt.
 -->
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html { font-size: calc(100vmin / 29); }
-  html, body { background:#3d7ccb; }
-  body {
-    font-family: Roboto, "Segoe UI", system-ui, sans-serif;
-    width:100vw; height:100vh; overflow:hidden;
-  }
-  #root {
-    width:100%; height:100%;
-    display:grid;
-    grid-template-rows: 0.42fr 1fr 3fr 1fr 1fr;
-    gap: 0.55rem;
-    padding: 0.5rem;
-    border-radius: 1.6rem;
-    overflow:hidden;
-    position:relative;
-  }
-  body.light #root { background: linear-gradient(160deg,#5b9fe8,#356fb4); color:#ffffff; }
-  body.dark  #root { background: linear-gradient(160deg,#1b3a5c,#0d2138); color:#ffffff; }
-  .card { border-radius: 1.1rem; padding: 0.7rem 0.85rem; min-height:0; overflow:hidden; }
-  body.light .card { background:rgba(255,255,255,.18); border:2px solid rgba(255,255,255,.50); box-shadow: 0 3px 10px rgba(10,45,90,.35); }
-  body.dark  .card { background:rgba(255,255,255,.10); border:2px solid rgba(160,200,255,.38); box-shadow: 0 3px 10px rgba(0,0,0,.55); }
-  .muted { opacity:.55; }
-  .org { color:#ffffff; }
-  body.light .grn { color:#86efac; } body.dark .grn { color:#6ee7a0; }
-  body.light .red { color:#ffb4a2; } body.dark .red { color:#ff9d8a; }
-  .gry { color:rgba(255,255,255,.55); }
 
-  /* header */
-  #hdr { display:grid; grid-template-columns: 14% 47% 13% 13% 13%; align-items:center; }
-  .hbtn {
-    justify-self:center; width:2.7rem; height:2.7rem; border-radius:50%;
-    display:flex; align-items:center; justify-content:center;
-    font-size:1.45rem; font-weight:800; color:#ffffff;
+  /* ===== THEME VARIABLES — background shade swap = edit these lines ===== */
+  body.dark {                              /* "4 Grafit" */
+    --bg1:#101012; --bg2:#101012;
+    --card:#1c1c1f; --card-border:rgba(255,255,255,.08);
+    --text:#ffffff; --muted:rgba(255,255,255,.55);
+    --track:#2b2b2f; --cell:#2b2b2f; --today:#f6b921; --today-text:#1c1503;
+    --grn:#4ade80; --red:#f87171; --btn:rgba(255,255,255,.07);
+    --shadow:0 3px 12px rgba(0,0,0,.5);
+    --chart:#f5a623; --chart-fill:rgba(245,166,35,.20);
+    --protein:#f4f4f5;
+    --meal-mic:#f6d365; --meal-pranz:#f5a623; --meal-gustari:#f06423; --meal-cina:#8a6d7b;
   }
-  body.light .hbtn { background:rgba(255,255,255,.24); border:2px solid rgba(255,255,255,.55); }
-  body.dark  .hbtn { background:rgba(255,255,255,.14); border:2px solid rgba(160,200,255,.45); }
+  body.light {                             /* "6 Zăpadă" */
+    --bg1:#eef2f7; --bg2:#eef2f7;
+    --card:#ffffff; --card-border:#dde5ee;
+    --text:#16202e; --muted:rgba(22,32,46,.55);
+    --track:#e3e9f1; --cell:#e6ecf3; --today:#2563eb; --today-text:#ffffff;
+    --grn:#16a34a; --red:#dc2626; --btn:#ffffff;
+    --shadow:0 3px 12px rgba(30,50,80,.10);
+    --chart:#2563eb; --chart-fill:rgba(37,99,235,.14);
+    --protein:#14b8a6;
+    --meal-mic:#f2b705; --meal-pranz:#f5820b; --meal-gustari:#ef4444; --meal-cina:#c4a3b8;
+  }
+  html, body { background:#101012; }
+  body { font-family: Roboto, "Segoe UI", system-ui, sans-serif; width:100vw; height:100vh; overflow:hidden; }
+  #root {
+    width:100%; height:100%; display:grid;
+    grid-template-rows: 0.42fr 2.72fr 1.68fr 1.6fr;
+    gap:.55rem; padding:.5rem; border-radius:1.6rem; overflow:hidden; position:relative;
+    background:linear-gradient(165deg,var(--bg1),var(--bg2)); color:var(--text);
+  }
+  .card { border-radius:1.35rem; padding:.8rem .95rem; min-height:0; overflow:hidden;
+          background:var(--card); border:2px solid var(--card-border); box-shadow:var(--shadow);
+          display:flex; flex-direction:column; justify-content:center; }
+  .muted { color:var(--muted); }
+  .grn { color:var(--grn); } .red { color:var(--red); }
+  .gry { opacity:.4; }
+
+  /* header — columns synced with TapZones.kt */
+  #hdr { display:grid; grid-template-columns:14% 47% 13% 13% 13%; align-items:center; }
+  .hbtn { justify-self:center; width:2.7rem; height:2.7rem; border-radius:50%;
+          display:flex; align-items:center; justify-content:center;
+          font-size:1.45rem; font-weight:800;
+          background:var(--btn); border:2px solid var(--card-border); color:var(--text); }
   .hbtn.off { opacity:.28; }
   #datebox { padding-left:.2rem; min-width:0; }
   #datelbl { font-size:1.38rem; font-weight:700; white-space:nowrap; }
-  #ts { font-size:.92rem; opacity:.55; white-space:nowrap; }
-  #loadbar {
-    position:absolute; top:0; left:0; height:.28rem; width:38%;
-    background:#ffffff; border-radius:0 0 .3rem 0; display:none;
-  }
+  #ts { font-size:.92rem; color:var(--muted); white-space:nowrap; }
+  #loadbar { position:absolute; top:0; left:0; height:.28rem; width:38%;
+             background:#f5a623; border-radius:0 0 .3rem 0; display:none; z-index:5; }
   body.loading #loadbar { display:block; }
 
-  /* kg */
-  #kg { display:flex; flex-direction:column; justify-content:space-between; }
+  /* top: ring + meals */
+  #top { display:grid; grid-template-columns:52% 48%; align-items:center; padding:.55rem .7rem; }
+  #ringbox { position:relative; height:100%; min-height:0; }
+  #ring { width:100%; height:100%; display:block; }
+  #ringcenter { position:absolute; inset:0; display:flex; flex-direction:column;
+                align-items:center; justify-content:center; text-align:center; }
+  #remainval { font-size:3.4rem; font-weight:900; line-height:1; }
+  #remainval.over { color:var(--red); }
+  #remainlbl { font-size:.98rem; font-weight:600; color:var(--muted); margin-top:.25rem; }
+  #mealcol { padding-left:.7rem; }
+  .mrow { display:flex; align-items:center; font-size:1.22rem; font-weight:600;
+          padding:.42rem 0; white-space:nowrap; }
+  .mrow .dot { width:.78rem; height:.78rem; border-radius:50%; margin-right:.55rem; flex:none; }
+  .mrow .v { margin-left:auto; font-size:1.5rem; font-weight:900; }
+  .mrow.zero { opacity:.4; }
+  #pdivider { border-top:2px solid var(--card-border); margin:.35rem 0; }
+  #prow .v small { font-size:.95rem; font-weight:600; color:var(--muted); }
+
+  /* weight */
   #kgtop { display:flex; align-items:flex-start; }
-  #kgval { width:50%; font-size:2.35rem; font-weight:800; line-height:1.05; }
-  #kgval small { font-size:1rem; font-weight:600; opacity:.55; }
-  #chart { width:50%; height:3.1rem; }
-  #deltas { display:flex; justify-content:space-between; font-size:1.22rem; border-top:2px solid rgba(255,255,255,.38); padding-top:.35rem; }
-  #deltas b { font-weight:700; }
+  #kgleft { width:44%; }
+  #kgval { font-size:2.7rem; font-weight:900; line-height:1.05; }
+  #kgval small { font-size:1.1rem; font-weight:600; color:var(--muted); }
+  #kgdate { font-size:.98rem; color:var(--muted); font-weight:600; margin-top:.2rem; }
+  #deltas { width:56%; display:grid; grid-template-columns:1fr 1fr 1fr; text-align:right; }
+  #deltas .dv { font-size:1.55rem; font-weight:900; line-height:1.1; }
+  #deltas .dl2 { font-size:.95rem; font-weight:600; color:var(--muted); }
+  #chart { width:100%; flex:1; min-height:2.6rem; margin-top:.35rem; }
 
-  /* kcal */
-  #kcal { display:flex; flex-direction:column; }
-  #kcaltop { display:flex; justify-content:space-between; align-items:baseline; }
-  #kcalval { font-size:3.3rem; font-weight:800; line-height:1; }
-  #kcalval small { font-size:1.05rem; font-weight:600; opacity:.55; }
-  #remain { font-size:1.35rem; font-weight:700; white-space:nowrap; }
-  #bar { display:flex; height:1.55rem; margin:.6rem 0 .3rem; border-radius:.22rem; overflow:hidden; }
-  body.light #bar { background:rgba(255,255,255,.30); } body.dark #bar { background:rgba(255,255,255,.18); }
-  #bar div { height:100%; }
-  #scale { display:flex; justify-content:space-between; font-size:.95rem; opacity:.6; font-weight:600; }
-  #meals {
-    flex:1; display:grid; grid-template-columns:1fr 1fr;
-    grid-template-rows:1fr 1fr; gap:.7rem; margin-top:.7rem; min-height:0;
-  }
-  .meal {
-    display:flex; flex-direction:column; justify-content:center; gap:.25rem;
-    border-radius:.9rem; padding:.55rem .75rem; min-height:0;
-  }
-  body.light .meal { background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.42); }
-  body.dark  .meal { background:rgba(255,255,255,.07); border:2px solid rgba(160,200,255,.32); }
-  .meal .nm { opacity:.75; white-space:nowrap; font-size:1.18rem; font-weight:600; }
-  .meal .dot { display:inline-block; width:.8rem; height:.8rem; margin-right:.5rem; border-radius:.2rem; }
-  .meal .v { font-weight:800; font-size:1.95rem; line-height:1; }
-  .meal.zero .v, .meal.zero .nm { opacity:.38; }
-  .meal.zero .dot { background:rgba(255,255,255,.55) !important; opacity:.4; }
+  /* sleep + movement, 7 days */
+  #sleephead { display:flex; justify-content:space-between; align-items:baseline; }
+  #sleepbig { font-size:2.15rem; font-weight:900; line-height:1.05; }
+  #sleepbig small { font-size:1.05rem; font-weight:700; color:var(--muted); }
+  #sleepavg { font-size:1.05rem; font-weight:600; color:var(--muted); white-space:nowrap; }
+  #week { display:grid; grid-template-columns:repeat(7,1fr); gap:.4rem;
+          flex:1; min-height:0; margin-top:.45rem; }
+  .wday { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-height:0; }
+  .wicon { height:2.1rem; display:flex; align-items:flex-end; justify-content:center;
+           font-size:1.6rem; line-height:1; }
+  .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:flex-end; }
+  .wbar { width:100%; border-radius:.75rem; background:var(--cell);
+          display:flex; align-items:flex-end; justify-content:center;
+          padding-bottom:.35rem; font-size:1.05rem; font-weight:800; min-height:1.9rem; }
+  .wbar.today { background:var(--today); color:var(--today-text); }
+  .wday .dl { font-size:1rem; font-weight:700; color:var(--muted); margin-top:.3rem; }
+  .wday .dl.today { color:var(--text); }
+  .split { position:relative; width:2.2rem; height:2.2rem; }
+  .split span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+                font-size:1.5rem; line-height:1; }
+  .split .a { clip-path:polygon(0 0,100% 0,0 100%); }
+  .split .b { clip-path:polygon(100% 0,100% 100%,0 100%); }
+  .split::after { content:""; position:absolute; inset:0;
+    background:linear-gradient(to top right, transparent calc(50% - .08rem),
+      #ffffff calc(50% - .08rem), #ffffff calc(50% + .08rem), transparent calc(50% + .08rem)); }
 
-  /* protein | sleep */
-  #ps { display:grid; grid-template-columns:1fr 1fr; gap:.55rem; min-height:0; }
-  #ps .card { display:flex; flex-direction:column; justify-content:center; }
-  .psrow { display:flex; justify-content:space-between; align-items:baseline; }
-  .psbig { font-size:1.95rem; font-weight:800; line-height:1.1; }
-  .psrem { font-size:1.35rem; color:rgba(255,255,255,.60); font-weight:600; }
-  #pbar { height:.62rem; margin:.5rem 0 .4rem; }
-  body.light #pbar { background:rgba(255,255,255,.30); } body.dark #pbar { background:rgba(255,255,255,.18); }
-  #pfill { height:100%; background:#ffffff; }
-  .pslbl { font-size:1.02rem; opacity:.65; font-weight:600; }
-
-  /* activities */
-  #act { display:flex; flex-direction:column; justify-content:center; }
-  #actgrid { display:grid; grid-template-columns:repeat(7,1fr); text-align:center; }
-  .aday { font-size:1.08rem; opacity:.65; font-weight:700; }
-  .aday.today { color:#ffffff; font-weight:800; opacity:1; text-decoration:underline; text-underline-offset:.25rem; }
-  .aicon { height:2.9rem; display:flex; align-items:center; justify-content:center; font-size:2.15rem; line-height:1; }
-  .split { position:relative; width:2.7rem; height:2.7rem; }
-  .split span {
-    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    font-size:2.15rem; line-height:1;
-  }
-  .split .a { clip-path: polygon(0 0, 100% 0, 0 100%); }
-  .split .b { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-  .split::after {
-    content:""; position:absolute; inset:0;
-    background: linear-gradient(to top right,
-      transparent calc(50% - .09rem), #ffffff calc(50% - .09rem),
-      #ffffff calc(50% + .09rem), transparent calc(50% + .09rem));
-  }
-
-  #err {
-    position:absolute; inset:0; display:none; align-items:center; justify-content:center;
-    text-align:center; padding:2rem; font-size:1.15rem; font-weight:600;
-  }
+  #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+         text-align:center; padding:2rem; font-size:1.15rem; font-weight:600; z-index:6; }
   body.error #err { display:flex; }
   body.error #root > *:not(#err) { opacity:.25; }
 </style>
 </head>
-<body class="light">
+<body class="dark">
 <div id="root">
   <div id="loadbar"></div>
   <div id="hdr">
@@ -146,44 +142,40 @@
     <div class="hbtn">✳</div>
   </div>
 
+  <div class="card" id="top">
+    <div id="ringbox">
+      <svg id="ring" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="ringcenter"><div id="remainval">—</div><div id="remainlbl">kcal rămase</div></div>
+    </div>
+    <div id="mealcol">
+      <div id="mealrows"></div>
+      <div id="pdivider"></div>
+      <div class="mrow" id="prow"></div>
+    </div>
+  </div>
+
   <div class="card" id="kg">
     <div id="kgtop">
-      <div id="kgval">—</div>
-      <svg id="chart" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
+      <div id="kgleft"><div id="kgval">—</div><div id="kgdate"></div></div>
+      <div id="deltas"></div>
     </div>
-    <div id="deltas"></div>
+    <svg id="chart" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
   </div>
 
-  <div class="card" id="kcal">
-    <div id="kcaltop"><div id="kcalval">—</div><div id="remain"></div></div>
-    <div id="bar"></div>
-    <div id="scale"><span>0</span><span id="scalemid">885</span><span id="scalemax">1.770</span></div>
-    <div id="meals"></div>
+  <div class="card" id="sleepcard">
+    <div id="sleephead"><div id="sleepbig">🛏️ —</div><div id="sleepavg"></div></div>
+    <div id="week"></div>
   </div>
-
-  <div id="ps">
-    <div class="card">
-      <div class="psrow"><span class="psbig" id="pcur">—</span><span class="psrem" id="prem"></span></div>
-      <div id="pbar"><div id="pfill" style="width:0%"></div></div>
-      <div class="pslbl" id="plbl">200g proteine</div>
-    </div>
-    <div class="card">
-      <div class="psrow"><span class="psbig" id="sleep">🛏️ —</span></div>
-      <div class="pslbl" id="sleepavg" style="margin-top:.55rem"></div>
-    </div>
-  </div>
-
-  <div class="card" id="act"><div id="actgrid"></div></div>
   <div id="err"></div>
 </div>
 
 <script>
 "use strict";
 var MEALS = [
-  { key:"mic_dejun", name:"Mic dejun", color:"#0b3d73" },
-  { key:"pranz",     name:"Prânz",     color:"#ffffff" },
-  { key:"gustari",   name:"Gustare",   color:"#9fd0ff" },
-  { key:"cina",      name:"Cină",      color:"#1e5fa8" }
+  { key:"mic_dejun", name:"Mic dejun", color:"--meal-mic" },
+  { key:"pranz",     name:"Prânz",     color:"--meal-pranz" },
+  { key:"gustari",   name:"Gustări",   color:"--meal-gustari" },
+  { key:"cina",      name:"Cină",      color:"--meal-cina" }
 ];
 var DAYS = ["Du","Lu","Ma","Mi","Jo","Vi","Sâ"];
 var MONTHS = ["ian","feb","mar","apr","mai","iun","iul","aug","sep","oct","noi","dec"];
@@ -200,12 +192,16 @@ function fmtDelta(d){
   return (d > 0 ? "+" : "−") + fmtKg(Math.abs(d));
 }
 function deltaCls(d){ return d == null || Math.abs(d) < 0.005 ? "muted" : (d < 0 ? "grn" : "red"); }
-/* hours -> "9h" / "8.5h", rounded to nearest half hour */
-function fmtSleepH(hours){
-  if (hours == null) return "—";
-  var h = hours > 24 ? hours/60 : hours;
+function sleepHours(hours){ return hours == null ? null : (hours > 24 ? hours/60 : hours); }
+/* hours -> "9" / "8,5", rounded to nearest half hour */
+function fmtSleepNum(hours){
+  var h = sleepHours(hours); if (h == null) return "";
   var half = Math.round(h*2);
-  return (half % 2 === 0) ? (half/2) + "h" : Math.floor(half/2) + ".5h";
+  return (half % 2 === 0) ? String(half/2) : Math.floor(half/2) + ",5";
+}
+function fmtSleepH(hours){
+  var n = fmtSleepNum(hours);
+  return n === "" ? "—" : n + " h";
 }
 function parseDate(s){
   if (!s) return null;
@@ -228,6 +224,9 @@ function el(id){ return document.getElementById(id); }
 function dateStr(d){
   var m = d.getMonth()+1, day = d.getDate();
   return d.getFullYear() + "-" + (m<10?"0":"") + m + "-" + (day<10?"0":"") + day;
+}
+function cssVar(name){
+  return getComputedStyle(document.body).getPropertyValue(name).trim();
 }
 
 /* v2.6 dump architecture: the app passes the raw 45-day dump
@@ -286,11 +285,14 @@ function computeDashboard(dump, selStr){
   (dump.activitati || []).forEach(function(r){
     (actByDay[r.data] = actByDay[r.data] || []).push({ tip:r.tip_activitate });
   });
-  var sel = parseDate(selStr), activitati7 = [];
+  var somnByDay = {};
+  sleeps.forEach(function(r){ somnByDay[r.data] = r.ore_somn; });
+  var sel = parseDate(selStr), activitati7 = [], somn7 = [];
   for (var i = 6; i >= 0; i--) {
     var day = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - i);
     var ds = dateStr(day);
     activitati7.push({ data:ds, activitati:actByDay[ds] || [] });
+    somn7.push({ data:ds, ore_somn:(ds in somnByDay) ? somnByDay[ds] : null });
   }
 
   return {
@@ -298,9 +300,52 @@ function computeDashboard(dump, selStr){
     proteine: proteine, tinta_prot: dump.tinta_prot || 200,
     mese: mese, kg: kg, kg_data: kgRow ? kgRow.data : null,
     dif_ieri: deltaVs(1), dif_30: deltaVs(30), trend_7: trend7,
-    somn_azi: somnAzi, somn_media_7: somnMedia7, somn_3: somn3,
+    somn_azi: somnAzi, somn_media_7: somnMedia7, somn_3: somn3, somn_7: somn7,
     activitati_7: activitati7, generat_la: dump.generat_la || null
   };
+}
+
+
+
+/* Double ring: outer = meal segments of kcal target, inner = protein. */
+function ringSvg(byKey, tinta, prot, tintaP){
+  var track = cssVar("--track") || "#33363e";
+  var Ro = 84, Ri = 61, Co = 2*Math.PI*Ro, Ci = 2*Math.PI*Ri;
+  var s = '<g transform="rotate(-90 100 100)">';
+  s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + track
+     + '" stroke-width="17"/>';
+  var acc = 0, gap = Co * 0.006;
+  MEALS.forEach(function(m){
+    var meal = byKey[m.key];
+    var k = meal && meal.logata ? (meal.kcal || 0) : 0;
+    var frac = Math.min(k, tinta) / tinta;
+    if (frac > 0) {
+      var len = Math.max(0, frac * Co - gap);
+      s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + (cssVar(m.color) || '#f5a623')
+         + '" stroke-width="17" stroke-dasharray="' + len.toFixed(1) + ' ' + Co.toFixed(1)
+         + '" stroke-dashoffset="' + (-acc * Co).toFixed(1) + '"/>';
+    }
+    acc += frac;
+  });
+  s += '<circle cx="100" cy="100" r="' + Ri + '" fill="none" stroke="' + track
+     + '" stroke-width="11"/>';
+  var pf = Math.min(1, prot / tintaP);
+  if (pf > 0) {
+    s += '<circle cx="100" cy="100" r="' + Ri + '" fill="none" stroke="'
+       + (prot >= tintaP ? (cssVar("--grn") || "#4ade80") : (cssVar("--protein") || "#f4f4f5")) + '" stroke-width="11" stroke-linecap="round"'
+       + ' stroke-dasharray="' + (pf * Ci).toFixed(1) + ' ' + Ci.toFixed(1) + '"/>';
+  }
+  return s + '</g>';
+}
+
+function mealRowsHtml(byKey){
+  return MEALS.map(function(m){
+    var meal = byKey[m.key];
+    var logged = meal && meal.logata && (meal.kcal || 0) > 0;
+    return '<div class="mrow' + (logged ? "" : " zero") + '">'
+      + '<span class="dot" style="background:var(' + m.color + ')"></span>' + m.name
+      + '<span class="v">' + (logged ? fmtInt(meal.kcal) : "0") + '</span></div>';
+  }).join("");
 }
 
 function render(p){
@@ -312,8 +357,6 @@ function render(p){
   var isToday = sel && today && sel.getTime() === today.getTime();
   el("datelbl").textContent = (isToday ? "Azi · " : "") + fmtDay(sel);
   el("btnnext").className = "hbtn" + (isToday ? " off" : "");
-  /* Dump (v2.6) wins: compute here. Dashboard JSON is the fallback path
-     (widget_dump not created yet) and stays fully supported. */
   var d = (p.dump && p.selectedDate)
     ? computeDashboard(p.dump, p.selectedDate)
     : p.dashboard;
@@ -329,35 +372,49 @@ function render(p){
   el("ts").textContent = ts;
 
   if (!d) {
-    /* No data for this day yet (loading / error): paint the full skeleton
-       with placeholders, never a background-only page. A solid-colour
-       capture is exactly what the app now rejects as an empty render. */
-    el("kgval").innerHTML = '— <small>kg</small>';
+    /* Skeleton with placeholders, never a background-only page. */
+    el("ring").innerHTML = ringSvg({}, 1770, 0, 200);
+    el("remainval").className = ""; el("remainval").innerHTML = '<span class="gry">…</span>';
+    el("remainlbl").textContent = "kcal rămase";
+    el("mealrows").innerHTML = mealRowsHtml({});
+    el("prow").innerHTML = '<span class="dot" style="background:var(--protein)"></span>'
+      + '<span class="v">— <small>/ 200 g</small></span>';
+    el("kgval").innerHTML = '— <small>kg</small>'; el("kgdate").textContent = "";
     el("chart").innerHTML = "";
-    el("deltas").innerHTML =
-        '<span><span class="muted">1d</span> <b class="muted">—</b></span>'
-      + '<span><span class="muted">7d</span> <b class="muted">—</b></span>'
-      + '<span><span class="muted">30d</span> <b class="muted">—</b></span>';
-    el("kcalval").innerHTML = '<span class="gry">…</span> <small>kcal</small>';
-    el("remain").textContent = p.loading ? "se încarcă…" : "";
-    el("bar").innerHTML = "";
-    el("meals").innerHTML = MEALS.map(function(m){
-      return '<div class="meal zero"><span class="nm">'
-        + '<span class="dot" style="background:'+m.color+'"></span>'+m.name+'</span>'
-        + '<span class="v">0</span></div>';
+    el("deltas").innerHTML = ["1 zi","7 zile","30 zile"].map(function(l){
+      return '<div><div class="dv muted">—</div><div class="dl2">' + l + '</div></div>';
     }).join("");
-    el("pcur").textContent = "—"; el("prem").textContent = "";
-    el("pfill").style.width = "0%";
-    el("sleep").textContent = "🛏️ —"; el("sleepavg").textContent = "";
-    el("actgrid").innerHTML = "";
+    el("sleepbig").textContent = "🛏️ —"; el("sleepavg").textContent = "";
+    el("week").innerHTML = "";
     if (window.KG) KG.ready();
     return;
   }
 
-  /* kg + chart + deltas */
+  var tinta = d.tinta_kcal || 1770, kcal = d.kcal || 0, over = kcal > tinta;
+  var prot = d.proteine || 0, tintaP = d.tinta_prot || 200;
+  var byKey = {};
+  (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
+
+  el("ring").innerHTML = ringSvg(byKey, tinta, prot, tintaP);
+  el("remainval").className = over ? "over" : "";
+  el("remainval").textContent = (over ? "+" : "") + fmtInt(Math.abs(tinta - kcal));
+  el("remainlbl").textContent = over ? "kcal peste" : "kcal rămase";
+  el("mealrows").innerHTML = mealRowsHtml(byKey);
+  el("prow").innerHTML = '<span class="dot" style="background:'
+    + (prot >= tintaP ? (cssVar("--grn") || "#4ade80") : (cssVar("--protein") || "#f4f4f5")) + '"></span>'
+    + '<span class="v">' + fmtKg(prot) + ' <small>/ ' + tintaP + ' g</small></span>';
+
+  /* weight + deltas + area sparkline */
   el("kgval").innerHTML = fmtKg(d.kg) + ' <small>kg</small>';
+  var kgDate = parseDate(d.kg_data);
+  el("kgdate").textContent = (kgDate && sel && kgDate.getTime() !== sel.getTime())
+    ? "cântărit " + fmtDay(kgDate) : "";
   var pts = (d.trend_7 || []).filter(function(t){ return t.kg != null; });
   var trendDelta = pts.length >= 2 ? pts[pts.length-1].kg - pts[0].kg : null;
+  el("deltas").innerHTML =
+      '<div><div class="dv ' + deltaCls(d.dif_ieri) + '">' + fmtDelta(d.dif_ieri) + '</div><div class="dl2">1 zi</div></div>'
+    + '<div><div class="dv ' + deltaCls(trendDelta) + '">' + fmtDelta(trendDelta) + '</div><div class="dl2">7 zile</div></div>'
+    + '<div><div class="dv ' + deltaCls(d.dif_30) + '">' + fmtDelta(d.dif_30) + '</div><div class="dl2">30 zile</div></div>';
   var svg = "";
   if (pts.length >= 2) {
     var kgs = pts.map(function(t){ return t.kg; });
@@ -365,119 +422,82 @@ function render(p){
     var pad = Math.max((hi-lo)*0.3, 0.3); lo -= pad; hi += pad;
     if (hi-lo < 0.6) { var mid=(hi+lo)/2; lo=mid-0.3; hi=mid+0.3; }
     var xy = pts.map(function(t,i){
-      return [2 + i*(96/(pts.length-1)), 36 - (t.kg-lo)/(hi-lo)*32];
+      return [1 + i*(97/(pts.length-1)), 34 - (t.kg-lo)/(hi-lo)*29];
     });
-    var col = trendDelta <= 0 ? "#6ee7a0" : "#ff9d8a";
     var line = xy.map(function(c){ return c[0].toFixed(1)+","+c[1].toFixed(1); }).join(" ");
-    svg = '<polygon points="2,40 ' + line + ' 98,40" fill="' + col + '" opacity="0.14"/>'
-        + '<polyline points="' + line + '" fill="none" stroke="' + col
-        + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'
-        + xy.map(function(c){
-            return '<circle cx="'+c[0].toFixed(1)+'" cy="'+c[1].toFixed(1)+'" r="1.9" fill="'+col+'"/>';
-          }).join("");
+    var last = xy[xy.length-1];
+    var chart = cssVar("--chart") || "#6ea8ff";
+    var fill = cssVar("--chart-fill") || "rgba(110,168,255,.18)";
+    svg = '<polygon points="1,40 ' + line + ' 98,40" fill="' + fill + '"/>'
+        + '<polyline points="' + line + '" fill="none" stroke="' + chart
+        + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"'
+        + ' vector-effect="non-scaling-stroke"/>'
+        + '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1)
+        + '" r="2.2" fill="' + chart + '"/>';
   }
   el("chart").innerHTML = svg;
-  el("deltas").innerHTML =
-      '<span><span class="muted">1d</span> <b class="'+deltaCls(d.dif_ieri)+'">'+fmtDelta(d.dif_ieri)+'</b></span>'
-    + '<span><span class="muted">7d</span> <b class="'+deltaCls(trendDelta)+'">'+fmtDelta(trendDelta)+'</b></span>'
-    + '<span><span class="muted">30d</span> <b class="'+deltaCls(d.dif_30)+'">'+fmtDelta(d.dif_30)+'</b></span>';
 
-  /* kcal */
-  var tinta = d.tinta_kcal || 1770, kcal = d.kcal || 0;
-  var over = kcal > tinta;
-  el("kcalval").innerHTML = '<span class="'+(over?"red":"grn")+'">'+fmtInt(kcal)
-    + '</span> <small>kcal</small>';
-  el("remain").className = over ? "red" : "grn";
-  el("remain").textContent = over ? "+" + fmtInt(kcal-tinta) + " peste"
-                                  : fmtInt(tinta-kcal) + " rămase";
-  el("scalemid").textContent = fmtInt(tinta/2);
-  el("scalemax").textContent = fmtInt(tinta);
-  var byKey = {};
-  (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
-  el("bar").innerHTML = MEALS.map(function(m){
-    var meal = byKey[m.key];
-    var k = meal && meal.logata ? (meal.kcal || 0) : 0;
-    var w = Math.min(k, tinta) / tinta * 100;
-    return '<div style="width:'+w+'%;background:'+m.color+'"></div>';
-  }).join("");
-  el("meals").innerHTML = MEALS.map(function(m){
-    var meal = byKey[m.key];
-    var logged = meal && meal.logata && (meal.kcal || 0) > 0;
-    return '<div class="meal'+(logged?"":" zero")+'"><span class="nm">'
-      + '<span class="dot" style="background:'+m.color+'"></span>'+m.name+'</span>'
-      + '<span class="v">'+(logged ? fmtInt(meal.kcal) : "0")+'</span></div>';
-  }).join("");
-
-  /* protein | sleep */
-  var prot = d.proteine || 0, tintaP = d.tinta_prot || 200;
-  var prem = Math.max(0, tintaP - prot);
-  el("pcur").textContent = fmtKg(prot);
-  el("pcur").className = "psbig " + (prot >= tintaP ? "grn" : "org");
-  el("prem").textContent = prem > 0 ? fmtKg(prem) : "";
-  el("pfill").style.width = Math.min(100, prot/tintaP*100) + "%";
-  el("pfill").style.background = prot >= tintaP ? "#4ade80" : "#ffffff";
-  el("plbl").textContent = tintaP + "g proteine";
-  el("sleep").textContent = "🛏️ " + fmtSleepH(d.somn_azi);
-  /* last 3 days sleep when RPC provides somn_3 [{data, ore_somn}] chronological;
-     fallback: 7-day average (current behaviour) */
-  var s3 = (d.somn_3 || []).filter(function(x){ return x && x.ore_somn != null; }).slice(-3);
-  el("sleepavg").textContent = s3.length
-    ? s3.map(function(x){
-        var dt = parseDate(x.data);
-        return (dt ? DAYS[dt.getDay()] + " " : "") + fmtSleepH(x.ore_somn);
-      }).join(" · ")
-    : (d.somn_media_7 != null ? "media " + fmtSleepH(d.somn_media_7) : "");
-
-  /* activities: icons only, blank = nothing, double = diagonal split */
+  /* sleep + movement, 7 calendar days ending selected day */
+  el("sleepbig").innerHTML = "🛏️ " + fmtSleepH(d.somn_azi);
+  el("sleepavg").textContent = d.somn_media_7 != null
+    ? "media " + fmtSleepH(d.somn_media_7) : "";
   var acts = (d.activitati_7 || []).slice(-7);
-  el("actgrid").innerHTML = acts.map(function(day){
+  var somn7 = d.somn_7;
+  if (!somn7) { /* old dashboard fallback: build from somn_3 */
+    var byDay = {};
+    (d.somn_3 || []).forEach(function(x){ if (x) byDay[x.data] = x.ore_somn; });
+    somn7 = acts.map(function(day){
+      return { data:day.data, ore_somn:(day.data in byDay) ? byDay[day.data] : null };
+    });
+  }
+  el("week").innerHTML = acts.map(function(day, i){
     var date = parseDate(day.data);
     var isT = date && today && date.getTime() === today.getTime();
     var icons = [];
     (day.activitati || []).forEach(function(a){
-      var i = icon(a.tip);
-      if (icons.indexOf(i) < 0) icons.push(i);
+      var ic = icon(a.tip);
+      if (icons.indexOf(ic) < 0) icons.push(ic);
     });
-    var cell = "";
-    if (icons.length === 1) cell = icons[0];
+    var icell = "";
+    if (icons.length === 1) icell = icons[0];
     else if (icons.length >= 2)
-      cell = '<div class="split"><span class="a">'+icons[0]+'</span>'
-           + '<span class="b">'+icons[1]+'</span></div>';
-    return '<div><div class="aday'+(isT?" today":"")+'">'
-      + (date ? DAYS[date.getDay()] : "") + '</div>'
-      + '<div class="aicon">'+cell+'</div></div>';
+      icell = '<div class="split"><span class="a">'+icons[0]+'</span>'
+            + '<span class="b">'+icons[1]+'</span></div>';
+    var h = sleepHours(somn7[i] ? somn7[i].ore_somn : null);
+    var pct = h == null ? 22 : Math.max(30, Math.min(100, h / 10 * 100));
+    return '<div class="wday"><div class="wicon">' + icell + '</div>'
+      + '<div class="wbarwrap"><div class="wbar' + (isT ? " today" : "")
+      + '" style="height:' + pct + '%">' + (h == null ? "" : fmtSleepNum(h)) + '</div></div>'
+      + '<div class="dl' + (isT ? " today" : "") + '">' + (date ? DAYS[date.getDay()] : "") + '</div></div>';
   }).join("");
 
   if (window.KG) KG.ready();
 }
 
 /* Demo data when opened in a browser directly (no app injection).
-   Dump-shaped, so the demo exercises computeDashboard like the widget. */
+   Dump-shaped, exercises computeDashboard like the widget. */
 if (!window.KG) {
   render({
     theme: window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-    selectedDate: "2026-12-29", today: "2026-12-29", loading: false, stale: false, error: null,
+    selectedDate: "2026-12-30", today: "2026-12-30", loading: false, stale: false, error: null,
     dashboard: null,
     dump: {
-      azi:"2026-12-29", tinta_kcal:1770, tinta_prot:200,
-      generat_la:"2026-12-29T15:37:41Z",
+      azi:"2026-12-30", tinta_kcal:1770, tinta_prot:200,
+      generat_la:"2026-12-30T15:46:16Z",
       mese:[
-        {data:"2026-12-29",masa:"mic_dejun",calorii_kcal:285,proteine_g:30},
-        {data:"2026-12-29",masa:"pranz",calorii_kcal:297,proteine_g:35},
-        {data:"2026-12-29",masa:"gustare_dimineata",calorii_kcal:200,proteine_g:20},
-        {data:"2026-12-29",masa:"gustare_pranz",calorii_kcal:280,proteine_g:22.4}],
+        {data:"2026-12-30",masa:"mic_dejun",calorii_kcal:400,proteine_g:35},
+        {data:"2026-12-30",masa:"pranz",calorii_kcal:813,proteine_g:70},
+        {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:253,proteine_g:34.6}],
       greutate:[
-        {data:"2026-11-29",greutate_kg:102.3,ore_somn:null},
-        {data:"2026-12-23",greutate_kg:99.6,ore_somn:8},
-        {data:"2026-12-24",greutate_kg:99.5,ore_somn:7.5},
-        {data:"2026-12-25",greutate_kg:99.4,ore_somn:8},
-        {data:"2026-12-26",greutate_kg:99.9,ore_somn:7},
-        {data:"2026-12-27",greutate_kg:100.1,ore_somn:8.5},
+        {data:"2026-11-29",greutate_kg:102.3,ore_somn:7},
+        {data:"2026-12-24",greutate_kg:99.1,ore_somn:7},
+        {data:"2026-12-25",greutate_kg:99.4,ore_somn:7},
+        {data:"2026-12-26",greutate_kg:99.9,ore_somn:8.5},
+        {data:"2026-12-27",greutate_kg:100.1,ore_somn:8},
         {data:"2026-12-28",greutate_kg:99.8,ore_somn:9},
-        {data:"2026-12-29",greutate_kg:99.8,ore_somn:7}],
+        {data:"2026-12-29",greutate_kg:99.8,ore_somn:7},
+        {data:"2026-12-30",greutate_kg:null,ore_somn:9}],
       activitati:[
-        {data:"2026-12-23",tip_activitate:"sala - piept"},
-        {data:"2026-12-23",tip_activitate:"alergat"},
         {data:"2026-12-26",tip_activitate:"inot"},
         {data:"2026-12-27",tip_activitate:"sala - full"}]
     }
