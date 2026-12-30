@@ -8,11 +8,13 @@
   KG Tracker widget page. Hosted on GitHub Pages, rendered offscreen by the
   Android app into the home-screen widget bitmap. Edit + push = new layout,
   no APK reinstall. Contains NO credentials: the app injects data via
-  render(payload). Design: Claude RING variant chosen by Sorin 30 Dec 2026,
-  without useless labels. Theme pair chosen by Sorin 30 Dec 2026:
-  dark = "4 Grafit", light = "6 Zăpadă" (CSS variables below). Tap zones (fractions of
-  widget width, header): prev [0,.14) · date/calendar [.14,.61) · next [.61,.74) · refresh [.74,.87)
-  · claude [.87,1]. Header row = 0.42fr of 6.42fr total. Sync: TapZones.kt.
+  render(payload). Design: Sorin 30 Dec 2026 (Claude mockup) — top kcal
+  remaining + protein + segmented meal bar; bottom 7-day matrix (weight
+  trend, kcal vs target, protein %, sleep clock faces, movement).
+  Themes: dark = "4 Grafit", light = "6 Zăpadă" (exact CSS variables).
+  Tap zones (fractions of widget width, header): prev [0,.14) ·
+  date/calendar [.14,.61) · next [.61,.74) · refresh [.74,.87) · claude [.87,1].
+  Header row = 0.42fr of 6.42fr total. Sync: TapZones.kt.
 -->
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -25,6 +27,7 @@
     --md:#ffe08a; --pr:#ffb03a; --gu:#ff7a2f; --ci:#d0506a;
     --prot:#e8e8ed; --kg:#ffb03a; --bun:#6fdc8c; --rau:#ff8078;
     --act:#c9f2dd; --actink:#14532d;
+    --mint:#9fd8c0; --somn:#a78bfa; --somnbar:#6d5ba8;
   }
   body.light {                             /* 6 Zăpadă */
     --bg:#edf2f9; --card:#ffffff; --txt:#152238; --mut:#5f6f88;
@@ -32,18 +35,16 @@
     --md:#f2b632; --pr:#f0803c; --gu:#e0506a; --ci:#8a5be0;
     --prot:#109a8c; --kg:#2f6fe0; --bun:#138a5a; --rau:#cf3d48;
     --act:#109a8c; --actink:#ffffff;
+    --mint:#109a8c; --somn:#7c5cd6; --somnbar:#b9a8e8;
   }
   html, body { background:var(--bg, #121212); }
   body { font-family: Roboto, "Segoe UI", system-ui, sans-serif; width:100vw; height:100vh; overflow:hidden; }
   #root {
     width:100%; height:100%; display:grid;
-    grid-template-rows: 0.42fr 2.72fr 1.68fr 1.6fr;
-    gap:.55rem; padding:.5rem; border-radius:1.6rem; overflow:hidden; position:relative;
+    grid-template-rows: 0.42fr 1.95fr 4.05fr;
+    gap:.45rem; padding:.5rem .65rem; border-radius:1.6rem; overflow:hidden; position:relative;
     background:var(--bg); color:var(--txt);
   }
-  .card { border-radius:1.35rem; padding:.8rem .95rem; min-height:0; overflow:hidden;
-          background:var(--card); border:2px solid var(--track); box-shadow:0 3px 12px color-mix(in srgb, var(--txt) 14%, transparent);
-          display:flex; flex-direction:column; justify-content:center; }
   .muted { color:var(--mut); }
   .grn { color:var(--bun); } .red { color:var(--rau); }
   .gry { opacity:.4; }
@@ -62,72 +63,72 @@
              background:var(--kg); border-radius:0 0 .3rem 0; display:none; z-index:5; }
   body.loading #loadbar { display:block; }
 
-  /* top: ring + meals */
-  #top { display:grid; grid-template-columns:52% 48%; align-items:center; padding:.55rem .7rem; }
-  #ringbox { position:relative; height:100%; min-height:0; }
-  #ring { width:100%; height:100%; display:block; }
-  #ringcenter { position:absolute; inset:0; display:flex; flex-direction:column;
-                align-items:center; justify-content:center; text-align:center; }
-  #remainval { font-size:3.4rem; font-weight:900; line-height:1; }
+  /* ===== TOP: remaining kcal + protein + meal bar ===== */
+  #top { display:flex; flex-direction:column; justify-content:center; padding:.1rem .35rem; min-height:0; }
+  #toprow { display:flex; align-items:flex-start; justify-content:space-between; }
+  #remainval { font-size:4.6rem; font-weight:900; line-height:.95; color:var(--kg); }
   #remainval.over { color:var(--rau); }
-  #remainlbl { font-size:.98rem; font-weight:600; color:var(--mut); margin-top:.25rem; }
-  #mealcol { padding-left:.7rem; }
-  .mrow { display:flex; align-items:center; font-size:1.22rem; font-weight:600;
-          padding:.42rem 0; white-space:nowrap; }
-  .mrow .dot { width:.34rem; height:1.2rem; border-radius:.2rem; margin-right:.6rem; flex:none; }
-  .mrow .v { margin-left:auto; font-size:1.5rem; font-weight:900; }
-  .mrow.zero { opacity:.4; }
-  #pdivider { border-top:2px solid var(--track); margin:.35rem 0; }
-  #prow .v small { font-size:.95rem; font-weight:600; color:var(--mut); }
+  #remainlbl { font-size:1.1rem; font-weight:600; color:var(--mut); margin-top:.15rem; }
+  #protbox { text-align:right; }
+  #protval { font-size:2.9rem; font-weight:900; line-height:1.05; color:var(--mint); }
+  #protval.done { color:var(--bun); }
+  #protlbl { font-size:1.05rem; font-weight:600; color:var(--mut); margin-top:.15rem; }
+  #mealbar { display:flex; gap:.28rem; height:1.05rem; margin:.85rem 0 .55rem; }
+  #mealbar .seg { border-radius:.55rem; min-width:0; }
+  #mealbar .seg.rest { background:var(--track); }
+  #mealcols { display:grid; grid-template-columns:repeat(4,1fr); }
+  .mcol .mv { font-size:1.45rem; font-weight:900; white-space:nowrap; }
+  .mcol .mv .dot { display:inline-block; width:.62rem; height:.62rem; border-radius:50%;
+                   margin-right:.4rem; vertical-align:.08rem; }
+  .mcol .mn { font-size:1rem; font-weight:600; color:var(--mut); margin-top:.1rem; white-space:nowrap; }
+  .mcol.zero { opacity:.4; }
 
-  /* weight */
-  #kgtop { display:flex; align-items:flex-start; }
-  #kgleft { width:44%; }
-  #kgval { font-size:2.7rem; font-weight:900; line-height:1.05; }
-  #kgval small { font-size:1.1rem; font-weight:600; color:var(--mut); }
-  #kgdate { font-size:.98rem; color:var(--mut); font-weight:600; margin-top:.2rem; }
-  #deltas { width:56%; display:grid; grid-template-columns:1fr 1fr 1fr; text-align:right; }
-  #deltas .dv { font-size:1.55rem; font-weight:900; line-height:1.1; }
-  #deltas .dl2 { font-size:.95rem; font-weight:600; color:var(--mut); }
-  #chart { width:100%; flex:1; min-height:2.6rem; margin-top:.35rem; }
+  /* ===== BOTTOM: 7-day matrix ===== */
+  #matrix { border-radius:1.35rem; padding:.7rem .8rem; min-height:0; overflow:hidden;
+            background:var(--card); border:2px solid var(--track);
+            box-shadow:0 3px 12px color-mix(in srgb, var(--txt) 14%, transparent);
+            position:relative; display:flex; flex-direction:column; }
+  #band { position:absolute; top:.45rem; bottom:.45rem; border-radius:1.1rem;
+          background:color-mix(in srgb, var(--txt) 7%, transparent); z-index:0; }
+  .mgrid { display:grid; grid-template-columns:21% repeat(7,1fr); align-items:center;
+           position:relative; z-index:1; }
+  #dayhead { padding-bottom:.25rem; }
+  #dayhead .dh { text-align:center; font-size:1.05rem; font-weight:700; color:var(--mut); }
+  #dayhead .dh.today { color:var(--txt); font-weight:900; }
+  .mrow2 { flex:1; min-height:0; border-top:1px solid color-mix(in srgb, var(--track) 65%, transparent); }
+  .rlbl { font-size:1.22rem; font-weight:800; line-height:1.15; padding-right:.3rem; }
+  .rlbl small { display:block; font-size:.92rem; font-weight:600; color:var(--mut); }
+  .cell { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; }
+  .cell .sub { font-size:.88rem; font-weight:800; margin-top:.18rem; white-space:nowrap; }
 
-  /* sleep + movement, 7 days */
-  #sleephead { display:flex; justify-content:space-between; align-items:baseline; }
-  #sleeplbl { font-size:1.05rem; font-weight:600; color:var(--mut); }
-  #sleepright { font-size:1.1rem; font-weight:800; white-space:nowrap; }
-  #sleepright small { font-weight:600; color:var(--mut); }
-  #week { display:grid; grid-template-columns:repeat(7,1fr); gap:.4rem;
-          flex:1; min-height:0; margin-top:.3rem; }
-  .wday { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-height:0; }
-  /* pictogram sits on top of the bar track, ringed by the card colour */
-  .wicon { height:2.5rem; display:flex; align-items:flex-end; justify-content:center; gap:.18rem;
-           position:relative; z-index:2; margin-bottom:-.55rem; }
-  .act { width:2.3rem; height:2.3rem; border-radius:50%; flex:none;
-         background:var(--act); color:var(--actink);
-         border:.22rem solid var(--card);
+  /* weight row */
+  #kgval { font-size:2rem; font-weight:900; line-height:1; }
+  #kgval small { font-size:.95rem; font-weight:600; color:var(--mut); }
+  #kgtrend { grid-column:2 / 9; height:100%; min-height:2.2rem; width:100%; }
+
+  /* kcal circles */
+  .kcirc { width:2.55rem; height:2.55rem; border-radius:50%;
+           display:flex; align-items:center; justify-content:center;
+           font-size:1.35rem; font-weight:900; }
+  .kcirc.under { background:var(--kg); color:var(--ink); }
+  .kcirc.over { border:.24rem solid var(--rau); color:var(--rau); }
+  .kcirc.none { background:var(--track); opacity:.45; width:.55rem; height:.55rem; }
+
+  /* protein mini rings */
+  .pring { width:2.55rem; height:2.55rem; display:block; }
+
+  /* sleep clock faces */
+  .clock { width:3.15rem; height:3.15rem; display:block; }
+
+  /* movement pictograms */
+  .act { width:2.55rem; height:2.55rem; border-radius:50%; flex:none;
+         background:var(--kg); color:var(--ink);
          display:flex; align-items:center; justify-content:center; }
-  .act svg { width:1.45rem; height:1.45rem; display:block; }
-  .act.sm { width:1.75rem; height:1.75rem; }
-  .act.sm svg { width:1.1rem; height:1.1rem; }
-  /* full-height track behind the fill; dashed average line across */
-  .wbarwrap { width:100%; flex:1; min-height:0; display:flex; align-items:stretch;
-              justify-content:center; position:relative; }
-  .wbarwrap::after { content:""; position:absolute; left:-.25rem; right:-.25rem;
-              bottom:var(--avg, 80%); border-top:.14rem dashed
-              color-mix(in srgb, var(--mut) 55%, transparent); z-index:1; }
-  .wtrack { width:1.15rem; height:100%; border-radius:.6rem; background:var(--track);
-            display:flex; align-items:flex-end; overflow:hidden; }
-  .wbar { width:100%; border-radius:.6rem; min-height:.8rem;
-          background:linear-gradient(180deg,
-            color-mix(in srgb, var(--bar) 45%, var(--mut)),
-            color-mix(in srgb, var(--bar) 75%, var(--mut))); }
-  .wbar.today { background:linear-gradient(180deg,
-            color-mix(in srgb, var(--kg) 72%, #ffffff), var(--kg)); }
-  .wbar.none { opacity:.3; }
-  .wval { font-size:1.08rem; font-weight:900; margin-top:.35rem; line-height:1; }
-  .wval.today { color:var(--kg); }
-  .wday .dl { font-size:1rem; font-weight:700; color:var(--mut); margin-top:.18rem; }
-  .wday .dl.today { color:var(--txt); font-weight:900; }
+  .act svg { width:1.6rem; height:1.6rem; display:block; }
+  .act.sm { width:1.95rem; height:1.95rem; }
+  .act.sm svg { width:1.2rem; height:1.2rem; }
+  .actrow { display:flex; gap:.18rem; justify-content:center; }
+  .mdot { width:.5rem; height:.5rem; border-radius:50%; background:var(--mut); opacity:.5; }
 
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
          text-align:center; padding:2rem; font-size:1.15rem; font-weight:600; z-index:6; }
@@ -146,29 +147,23 @@
     <div class="hbtn">✳</div>
   </div>
 
-  <div class="card" id="top">
-    <div id="ringbox">
-      <svg id="ring" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet"></svg>
-      <div id="ringcenter"><div id="remainval">—</div><div id="remainlbl">kcal rămase</div></div>
+  <div id="top">
+    <div id="toprow">
+      <div><div id="remainval">—</div><div id="remainlbl">kcal rămase</div></div>
+      <div id="protbox"><div id="protval">—</div><div id="protlbl">proteină din 200</div></div>
     </div>
-    <div id="mealcol">
-      <div id="mealrows"></div>
-      <div id="pdivider"></div>
-      <div class="mrow" id="prow"></div>
-    </div>
+    <div id="mealbar"></div>
+    <div id="mealcols"></div>
   </div>
 
-  <div class="card" id="kg">
-    <div id="kgtop">
-      <div id="kgleft"><div id="kgval">—</div><div id="kgdate"></div></div>
-      <div id="deltas"></div>
-    </div>
-    <svg id="chart" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
-  </div>
-
-  <div class="card" id="sleepcard">
-    <div id="sleephead"><div id="sleeplbl">Somn și mișcare</div><div id="sleepright"></div></div>
-    <div id="week"></div>
+  <div id="matrix">
+    <div id="band"></div>
+    <div class="mgrid" id="dayhead"></div>
+    <div class="mgrid mrow2" id="rowkg"></div>
+    <div class="mgrid mrow2" id="rowkcal"></div>
+    <div class="mgrid mrow2" id="rowprot"></div>
+    <div class="mgrid mrow2" id="rowsomn"></div>
+    <div class="mgrid mrow2" id="rowact"></div>
   </div>
   <div id="err"></div>
 </div>
@@ -197,15 +192,10 @@ function fmtDelta(d){
 }
 function deltaCls(d){ return d == null || Math.abs(d) < 0.005 ? "muted" : (d < 0 ? "grn" : "red"); }
 function sleepHours(hours){ return hours == null ? null : (hours > 24 ? hours/60 : hours); }
-/* hours -> "9" / "8,5", rounded to nearest half hour */
 function fmtSleepNum(hours){
   var h = sleepHours(hours); if (h == null) return "";
   var half = Math.round(h*2);
   return (half % 2 === 0) ? String(half/2) : Math.floor(half/2) + ",5";
-}
-function fmtSleepH(hours){
-  var n = fmtSleepNum(hours);
-  return n === "" ? "—" : n + " h";
 }
 function parseDate(s){
   if (!s) return null;
@@ -215,6 +205,14 @@ function parseDate(s){
 function fmtDay(d){
   if (!d) return "—";
   return DAYS[d.getDay()] + ". " + d.getDate() + " " + MONTHS[d.getMonth()];
+}
+function dateStr(d){
+  var m = d.getMonth()+1, day = d.getDate();
+  return d.getFullYear() + "-" + (m<10?"0":"") + m + "-" + (day<10?"0":"") + day;
+}
+function el(id){ return document.getElementById(id); }
+function cssVar(name){
+  return getComputedStyle(document.body).getPropertyValue(name).trim();
 }
 function icon(tip){
   var t = (tip || "").toLowerCase();
@@ -241,31 +239,22 @@ function actHtml(key, small){
     + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"'
     + ' stroke-linecap="round" stroke-linejoin="round">' + ACT_SVG[key] + '</svg></span>';
 }
-function el(id){ return document.getElementById(id); }
-function dateStr(d){
-  var m = d.getMonth()+1, day = d.getDate();
-  return d.getFullYear() + "-" + (m<10?"0":"") + m + "-" + (day<10?"0":"") + day;
-}
-function cssVar(name){
-  return getComputedStyle(document.body).getPropertyValue(name).trim();
-}
 
-/* v2.6 dump architecture: the app passes the raw 45-day dump
-   (widget_dump RPC) + selected day; ALL aggregation happens here, so a
-   new statistic is an HTML-only change. Semantics identical to the old
-   SQL widget_dashboard: kg = latest recorded weight <= selected day;
-   dif_ieri/dif_30 vs latest recorded weight <= kg_date-1 / kg_date-30;
-   trend_7 = last 7 recorded points; sleep avg/last-3 = last 7/3 non-null
-   rows; snacks grouped; activitati_7 = 7 calendar days ending selected.
-   Rows arrive ordered by (data, created_at): last row of a day wins. */
+/* Dump architecture: app passes raw 45-day dump + selected day; ALL
+   aggregation here. serie_7 = 7 calendar days ending selected day with
+   kcal/protein/sleep(+interval when present)/activity/kg(carried). */
 function computeDashboard(dump, selStr){
   var mealKeys = ["mic_dejun","pranz","gustari","cina"];
   var kcalBy = {}, protBy = {}, logged = {}, kcal = 0, proteine = 0;
+  var kcalDay = {}, protDay = {}, hasFood = {};
   (dump.mese || []).forEach(function(r){
+    var k = r.calorii_kcal || 0, pr = r.proteine_g || 0;
+    kcalDay[r.data] = (kcalDay[r.data] || 0) + k;
+    protDay[r.data] = (protDay[r.data] || 0) + pr;
+    hasFood[r.data] = true;
     if (r.data !== selStr) return;
     var key = (r.masa === "gustare_dimineata" || r.masa === "gustare_pranz")
       ? "gustari" : r.masa;
-    var k = r.calorii_kcal || 0, pr = r.proteine_g || 0;
     kcal += k; proteine += pr;
     kcalBy[key] = (kcalBy[key] || 0) + k;
     protBy[key] = (protBy[key] || 0) + pr;
@@ -298,22 +287,33 @@ function computeDashboard(dump, selStr){
   var somnMedia7 = last7.length
     ? last7.reduce(function(s,r){ return s + r.ore_somn; }, 0) / last7.length
     : null;
-  var somn3 = sleeps.slice(-3).map(function(r){
-    return { data:r.data, ore_somn:r.ore_somn };
-  });
 
   var actByDay = {};
   (dump.activitati || []).forEach(function(r){
     (actByDay[r.data] = actByDay[r.data] || []).push({ tip:r.tip_activitate });
   });
-  var somnByDay = {};
-  sleeps.forEach(function(r){ somnByDay[r.data] = r.ore_somn; });
-  var sel = parseDate(selStr), activitati7 = [], somn7 = [];
+  /* last greutate row per day wins (rows ordered by data, created_at) */
+  var rowByDay = {};
+  greutate.forEach(function(r){ rowByDay[r.data] = r; });
+  var sel = parseDate(selStr), serie7 = [], activitati7 = [], somn7 = [];
   for (var i = 6; i >= 0; i--) {
     var day = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - i);
     var ds = dateStr(day);
+    var kgCarried = null;
+    weights.forEach(function(r){ if (r.data <= ds) kgCarried = r.greutate_kg; });
+    var row = rowByDay[ds] || {};
+    serie7.push({
+      data: ds,
+      kcal: hasFood[ds] ? kcalDay[ds] : null,
+      proteine: hasFood[ds] ? protDay[ds] : null,
+      kg: kgCarried,
+      ore_somn: (row.ore_somn != null) ? row.ore_somn : null,
+      ora_culcare: row.ora_culcare || null,
+      ora_trezire: row.ora_trezire || null,
+      activitati: actByDay[ds] || []
+    });
     activitati7.push({ data:ds, activitati:actByDay[ds] || [] });
-    somn7.push({ data:ds, ore_somn:(ds in somnByDay) ? somnByDay[ds] : null });
+    somn7.push({ data:ds, ore_somn:(row.ore_somn != null) ? row.ore_somn : null });
   }
 
   return {
@@ -321,52 +321,73 @@ function computeDashboard(dump, selStr){
     proteine: proteine, tinta_prot: dump.tinta_prot || 200,
     mese: mese, kg: kg, kg_data: kgRow ? kgRow.data : null,
     dif_ieri: deltaVs(1), dif_30: deltaVs(30), trend_7: trend7,
-    somn_azi: somnAzi, somn_media_7: somnMedia7, somn_3: somn3, somn_7: somn7,
-    activitati_7: activitati7, generat_la: dump.generat_la || null
+    somn_azi: somnAzi, somn_media_7: somnMedia7, somn_7: somn7,
+    activitati_7: activitati7, serie_7: serie7,
+    generat_la: dump.generat_la || null
   };
 }
 
-
-
-/* Double ring: outer = meal segments of kcal target, inner = protein. */
-function ringSvg(byKey, tinta, prot, tintaP){
-  var track = cssVar("--track");
-  var Ro = 84, Ri = 61, Co = 2*Math.PI*Ro, Ci = 2*Math.PI*Ri;
-  var s = '<g transform="rotate(-90 100 100)">';
-  s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + track
-     + '" stroke-width="17"/>';
-  var acc = 0, gap = Co * 0.006;
-  MEALS.forEach(function(m){
-    var meal = byKey[m.key];
-    var k = meal && meal.logata ? (meal.kcal || 0) : 0;
-    var frac = Math.min(k, tinta) / tinta;
-    if (frac > 0) {
-      var len = Math.max(0, frac * Co - gap);
-      s += '<circle cx="100" cy="100" r="' + Ro + '" fill="none" stroke="' + cssVar(m.color)
-         + '" stroke-width="17" stroke-dasharray="' + len.toFixed(1) + ' ' + Co.toFixed(1)
-         + '" stroke-dashoffset="' + (-acc * Co).toFixed(1) + '"/>';
-    }
-    acc += frac;
-  });
-  s += '<circle cx="100" cy="100" r="' + Ri + '" fill="none" stroke="' + track
-     + '" stroke-width="11"/>';
-  var pf = Math.min(1, prot / tintaP);
-  if (pf > 0) {
-    s += '<circle cx="100" cy="100" r="' + Ri + '" fill="none" stroke="'
-       + (prot >= tintaP ? (cssVar("--bun")) : (cssVar("--prot"))) + '" stroke-width="11" stroke-linecap="round"'
-       + ' stroke-dasharray="' + (pf * Ci).toFixed(1) + ' ' + Ci.toFixed(1) + '"/>';
-  }
-  return s + '</g>';
+/* "23:15" / "23:15:00" -> minutes since midnight, or null */
+function parseClock(s){
+  if (!s) return null;
+  var m = String(s).match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return (+m[1] % 24) * 60 + (+m[2]);
 }
-
-function mealRowsHtml(byKey){
-  return MEALS.map(function(m){
-    var meal = byKey[m.key];
-    var logged = meal && meal.logata && (meal.kcal || 0) > 0;
-    return '<div class="mrow' + (logged ? "" : " zero") + '">'
-      + '<span class="dot" style="background:var(' + m.color + ')"></span>' + m.name
-      + '<span class="v">' + (logged ? fmtInt(meal.kcal) : "0") + '</span></div>';
-  }).join("");
+/* Sleep clock face: 12h dial, shaded arc culcare->trezire when interval
+   present; otherwise arc length = ore_somn/12 of dial starting at top
+   (no invented times). Duration in centre. */
+function clockSvg(day){
+  var h = sleepHours(day.ore_somn);
+  var track = cssVar("--track"), somn = cssVar("--somn"), bar = cssVar("--somnbar");
+  var txt = cssVar("--txt"), mut = cssVar("--mut");
+  var R = 40, C = 2*Math.PI*R;
+  var s = '<svg class="clock" viewBox="0 0 100 100">';
+  /* ticks at 0/3/6/9 */
+  for (var t = 0; t < 12; t++) {
+    var a = t * Math.PI/6, major = (t % 3 === 0);
+    var r1 = major ? 44 : 46.5;
+    s += '<line x1="' + (50 + r1*Math.sin(a)).toFixed(1) + '" y1="' + (50 - r1*Math.cos(a)).toFixed(1)
+       + '" x2="' + (50 + 49*Math.sin(a)).toFixed(1) + '" y2="' + (50 - 49*Math.cos(a)).toFixed(1)
+       + '" stroke="' + mut + '" stroke-width="' + (major ? 2.4 : 1.4) + '" stroke-linecap="round"/>';
+  }
+  s += '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + track + '" stroke-width="9"/>';
+  if (h != null) {
+    var startMin = parseClock(day.ora_culcare), endMin = parseClock(day.ora_trezire);
+    var startFrac, lenFrac;
+    if (startMin != null && endMin != null) {
+      var dur = (endMin - startMin + 1440) % 1440;
+      if (dur === 0) dur = Math.round(h*60);
+      startFrac = (startMin % 720) / 720;
+      lenFrac = Math.min(1, dur / 720);
+    } else {
+      startFrac = 0;
+      lenFrac = Math.min(1, h / 12);
+    }
+    s += '<g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r="' + R
+       + '" fill="none" stroke="' + bar + '" stroke-width="9" stroke-linecap="round"'
+       + ' stroke-dasharray="' + (lenFrac*C).toFixed(1) + ' ' + C.toFixed(1)
+       + '" stroke-dashoffset="' + (-startFrac*C).toFixed(1) + '"/></g>';
+    s += '<text x="50" y="57" text-anchor="middle" font-size="25" font-weight="900" fill="'
+       + txt + '">' + fmtSleepNum(h) + '</text>';
+  } else {
+    s += '<text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="'
+       + mut + '">—</text>';
+  }
+  return s + '</svg>';
+}
+function pringSvg(prot, tintaP){
+  var track = cssVar("--track"), mint = cssVar("--mint"), bun = cssVar("--bun");
+  var R = 40, C = 2*Math.PI*R;
+  var pf = prot == null ? 0 : Math.min(1, prot / tintaP);
+  var s = '<svg class="pring" viewBox="0 0 100 100"><g transform="rotate(-90 50 50)">'
+    + '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + track + '" stroke-width="13"/>';
+  if (pf > 0) {
+    s += '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="'
+       + (prot >= tintaP ? bun : mint) + '" stroke-width="13" stroke-linecap="round"'
+       + ' stroke-dasharray="' + (pf*C).toFixed(1) + ' ' + C.toFixed(1) + '"/>';
+  }
+  return s + '</g></svg>';
 }
 
 function render(p){
@@ -392,22 +413,20 @@ function render(p){
   if (p.stale && !p.loading) ts += (ts ? " · " : "") + "date vechi";
   el("ts").textContent = ts;
 
+  /* skeleton / no data: placeholders, never a background-only page */
   if (!d) {
-    /* Skeleton with placeholders, never a background-only page. */
-    el("ring").innerHTML = ringSvg({}, 1770, 0, 200);
     el("remainval").className = ""; el("remainval").innerHTML = '<span class="gry">…</span>';
     el("remainlbl").textContent = "kcal rămase";
-    el("mealrows").innerHTML = mealRowsHtml({});
-    el("prow").innerHTML = '<span class="dot" style="background:var(--prot)"></span>'
-      + '<span>Proteină</span>'
-      + '<span class="v">— <small>/ 200 g</small></span>';
-    el("kgval").innerHTML = '— <small>kg</small>'; el("kgdate").textContent = "";
-    el("chart").innerHTML = "";
-    el("deltas").innerHTML = ["1 zi","7 zile","30 zile"].map(function(l){
-      return '<div><div class="dv muted">—</div><div class="dl2">' + l + '</div></div>';
+    el("protval").textContent = "—"; el("protlbl").textContent = "proteină din 200";
+    el("mealbar").innerHTML = '<div class="seg rest" style="flex:1"></div>';
+    el("mealcols").innerHTML = MEALS.map(function(m){
+      return '<div class="mcol zero"><div class="mv"><span class="dot" style="background:var('
+        + m.color + ')"></span>0</div><div class="mn">' + m.name + '</div></div>';
     }).join("");
-    el("sleepright").textContent = "";
-    el("week").innerHTML = "";
+    ["dayhead","rowkg","rowkcal","rowprot","rowsomn","rowact"].forEach(function(id){
+      el(id).innerHTML = "";
+    });
+    el("band").style.display = "none";
     if (window.KG) KG.ready();
     return;
   }
@@ -417,35 +436,76 @@ function render(p){
   var byKey = {};
   (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
 
-  el("ring").innerHTML = ringSvg(byKey, tinta, prot, tintaP);
+  /* ===== TOP ===== */
   el("remainval").className = over ? "over" : "";
   el("remainval").textContent = (over ? "+" : "") + fmtInt(Math.abs(tinta - kcal));
   el("remainlbl").textContent = over ? "kcal peste" : "kcal rămase";
-  el("mealrows").innerHTML = mealRowsHtml(byKey);
-  el("prow").innerHTML = '<span class="dot" style="background:'
-    + (prot >= tintaP ? (cssVar("--bun")) : (cssVar("--prot"))) + '"></span>'
-    + '<span>Proteină</span>'
-    + '<span class="v">' + fmtKg(prot) + ' <small>/ ' + tintaP + ' g</small></span>';
+  el("protval").className = prot >= tintaP ? "done" : "";
+  el("protval").textContent = fmtInt(prot) + " g";
+  el("protlbl").textContent = "proteină din " + tintaP;
+  var barHtml = "", colsHtml = "";
+  MEALS.forEach(function(m){
+    var meal = byKey[m.key];
+    var logged = meal && meal.logata && (meal.kcal || 0) > 0;
+    var frac = logged ? Math.min(meal.kcal, tinta) / tinta : 0;
+    if (frac > 0) {
+      barHtml += '<div class="seg" style="flex:' + frac.toFixed(4)
+        + ';background:var(' + m.color + ')"></div>';
+    }
+    colsHtml += '<div class="mcol' + (logged ? "" : " zero") + '">'
+      + '<div class="mv"><span class="dot" style="background:var(' + m.color + ')"></span>'
+      + (logged ? fmtInt(meal.kcal) : "0") + '</div>'
+      + '<div class="mn">' + m.name + '</div></div>';
+  });
+  var restFrac = Math.max(0, 1 - Math.min(kcal, tinta) / tinta);
+  if (restFrac > 0.001) {
+    barHtml += '<div class="seg rest" style="flex:' + restFrac.toFixed(4) + '"></div>';
+  }
+  el("mealbar").innerHTML = barHtml;
+  el("mealcols").innerHTML = colsHtml;
 
-  /* weight + deltas + area sparkline */
-  el("kgval").innerHTML = fmtKg(d.kg) + ' <small>kg</small>';
-  var kgDate = parseDate(d.kg_data);
-  el("kgdate").textContent = (kgDate && sel && kgDate.getTime() !== sel.getTime())
-    ? "cântărit " + fmtDay(kgDate) : "";
-  var pts = (d.trend_7 || []).filter(function(t){ return t.kg != null; });
-  var trendDelta = pts.length >= 2 ? pts[pts.length-1].kg - pts[0].kg : null;
-  el("deltas").innerHTML =
-      '<div><div class="dv ' + deltaCls(d.dif_ieri) + '">' + fmtDelta(d.dif_ieri) + '</div><div class="dl2">1 zi</div></div>'
-    + '<div><div class="dv ' + deltaCls(trendDelta) + '">' + fmtDelta(trendDelta) + '</div><div class="dl2">7 zile</div></div>'
-    + '<div><div class="dv ' + deltaCls(d.dif_30) + '">' + fmtDelta(d.dif_30) + '</div><div class="dl2">30 zile</div></div>';
-  var svg = "";
-  if (pts.length >= 2) {
-    var kgs = pts.map(function(t){ return t.kg; });
+  /* ===== 7-day series (fallback for old dashboard payload) ===== */
+  var serie = d.serie_7;
+  if (!serie) {
+    var acts0 = (d.activitati_7 || []).slice(-7);
+    var somnBy = {};
+    (d.somn_7 || []).forEach(function(x){ if (x) somnBy[x.data] = x.ore_somn; });
+    serie = acts0.map(function(day){
+      var isSel = day.data === p.selectedDate;
+      return { data:day.data,
+               kcal: isSel ? kcal : null,
+               proteine: isSel ? prot : null,
+               kg: isSel ? d.kg : null,
+               ore_somn: (day.data in somnBy) ? somnBy[day.data] : null,
+               ora_culcare:null, ora_trezire:null,
+               activitati: day.activitati || [] };
+    });
+  }
+
+  /* today/selected column band: label 21%, each day (79/7)% */
+  var band = el("band");
+  band.style.display = "block";
+  band.style.left = "calc(.8rem + (100% - 1.6rem) * 0.8871)";
+  band.style.width = "calc((100% - 1.6rem) * 0.1129)";
+
+  el("dayhead").innerHTML = "<div></div>" + serie.map(function(day, i){
+    var date = parseDate(day.data);
+    var isT = date && today && date.getTime() === today.getTime();
+    return '<div class="dh' + (isT || i === 6 ? " today" : "") + '">'
+      + (date ? DAYS[date.getDay()] : "") + '</div>';
+  }).join("");
+
+  /* weight trend across the 7 columns */
+  var pts = serie.map(function(day, i){ return { i:i, kg:day.kg }; })
+    .filter(function(x){ return x.kg != null; });
+  var trendSvg = "";
+  if (pts.length >= 1) {
+    var kgs = pts.map(function(x){ return x.kg; });
     var lo = Math.min.apply(null,kgs), hi = Math.max.apply(null,kgs);
-    var pad = Math.max((hi-lo)*0.3, 0.3); lo -= pad; hi += pad;
-    if (hi-lo < 0.6) { var mid=(hi+lo)/2; lo=mid-0.3; hi=mid+0.3; }
-    var xy = pts.map(function(t,i){
-      return [1 + i*(97/(pts.length-1)), 34 - (t.kg-lo)/(hi-lo)*29];
+    var pad = Math.max((hi-lo)*0.35, 0.25); lo -= pad; hi += pad;
+    if (hi-lo < 0.5) { var mid=(hi+lo)/2; lo=mid-0.25; hi=mid+0.25; }
+    var xy = pts.map(function(x){
+      return [(x.i + 0.5) * (100/7), 36 - (x.kg-lo)/(hi-lo)*30];
     });
     var curve = "M" + xy[0][0].toFixed(1) + "," + xy[0][1].toFixed(1);
     for (var ci = 0; ci < xy.length - 1; ci++) {
@@ -455,59 +515,82 @@ function render(p){
              + " " + (p2[0] - (p3[0]-p1[0])/6).toFixed(1) + "," + (p2[1] - (p3[1]-p1[1])/6).toFixed(1)
              + " " + p2[0].toFixed(1) + "," + p2[1].toFixed(1);
     }
-    var last = xy[xy.length-1];
-    var chart = cssVar("--kg");
-    svg = '<defs><linearGradient id="kgfade" x1="0" y1="0" x2="0" y2="1">'
-        + '<stop offset="0" stop-color="' + chart + '" stop-opacity=".38"/>'
-        + '<stop offset="1" stop-color="' + chart + '" stop-opacity="0"/></linearGradient></defs>'
-        + '<path d="' + curve + ' L98,40 L1,40 Z" fill="url(#kgfade)"/>'
-        + '<path d="' + curve + '" fill="none" stroke="' + chart
-        + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"'
-        + ' vector-effect="non-scaling-stroke"/>'
-        + '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1)
-        + '" r="2.2" fill="' + chart + '"/>';
+    var line = cssVar("--txt");
+    trendSvg = '<svg id="kgtrend" viewBox="0 0 100 42" preserveAspectRatio="none">'
+      + (pts.length >= 2
+          ? '<path d="' + curve + '" fill="none" stroke="' + line
+            + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
+            + ' vector-effect="non-scaling-stroke"/>'
+          : "")
+      + xy.map(function(pt, idx){
+          var last = idx === xy.length - 1;
+          return '<circle cx="' + pt[0].toFixed(1) + '" cy="' + pt[1].toFixed(1)
+            + '" r="' + (last ? 2.6 : 1.7) + '" fill="' + line + '"/>';
+        }).join("")
+      + '</svg>';
   }
-  el("chart").innerHTML = svg;
+  var trendDelta = pts.length >= 2 ? pts[pts.length-1].kg - pts[0].kg : null;
+  var kgDate = parseDate(d.kg_data);
+  var kgSub = (kgDate && sel && kgDate.getTime() !== sel.getTime())
+    ? "cântărit " + fmtDay(kgDate)
+    : (trendDelta != null ? '<span class="' + deltaCls(trendDelta) + '">'
+        + fmtDelta(trendDelta) + '</span> / 7 zile' : "");
+  el("rowkg").innerHTML =
+      '<div class="rlbl"><span id="kgval">' + fmtKg(d.kg) + ' <small>kg</small></span>'
+    + '<small>' + kgSub + '</small></div>' + trendSvg;
 
-  /* sleep + movement, 7 calendar days ending selected day */
-  el("sleepright").innerHTML = d.somn_azi != null
-    ? fmtSleepNum(d.somn_azi) + " ore" + (isToday ? " <small>azi-noapte</small>" : "")
-    : "";
-  var acts = (d.activitati_7 || []).slice(-7);
-  var somn7 = d.somn_7;
-  if (!somn7) { /* old dashboard fallback: build from somn_3 */
-    var byDay = {};
-    (d.somn_3 || []).forEach(function(x){ if (x) byDay[x.data] = x.ore_somn; });
-    somn7 = acts.map(function(day){
-      return { data:day.data, ore_somn:(day.data in byDay) ? byDay[day.data] : null };
-    });
-  }
-  var present = somn7.map(function(x){ return sleepHours(x ? x.ore_somn : null); })
-    .filter(function(h){ return h != null; });
-  var avgH = present.length
-    ? present.reduce(function(a,b){ return a+b; }, 0) / present.length : null;
-  var avgPct = avgH == null ? 80 : Math.max(10, Math.min(98, avgH / 10 * 100));
-  el("week").innerHTML = acts.map(function(day, i){
-    var date = parseDate(day.data);
-    var isT = date && today && date.getTime() === today.getTime();
-    var icons = [];
-    (day.activitati || []).forEach(function(a){
-      var ic = icon(a.tip);
-      if (icons.indexOf(ic) < 0) icons.push(ic);
-    });
-    var icell = icons.slice(0,2).map(function(k){
-      return actHtml(k, icons.length >= 2);
-    }).join("");
-    var h = sleepHours(somn7[i] ? somn7[i].ore_somn : null);
-    var pct = h == null ? 16 : Math.max(22, Math.min(100, h / 10 * 100));
-    return '<div class="wday"><div class="wicon">' + icell + '</div>'
-      + '<div class="wbarwrap" style="--avg:' + avgPct + '%"><div class="wtrack">'
-      + '<div class="wbar' + (isT ? " today" : "") + (h == null ? " none" : "")
-      + '" style="height:' + pct + '%"></div></div></div>'
-      + '<div class="wval' + (isT ? " today" : "") + '">'
-      + (h == null ? "&nbsp;" : fmtSleepNum(h)) + '</div>' 
-      + '<div class="dl' + (isT ? " today" : "") + '">' + (date ? DAYS[date.getDay()] : "") + '</div></div>';
-  }).join("");
+  /* kcal vs target */
+  el("rowkcal").innerHTML = '<div class="rlbl">Calorii<small>sub țintă</small></div>'
+    + serie.map(function(day){
+        if (day.kcal == null) {
+          return '<div class="cell"><div class="kcirc none"></div><div class="sub">&nbsp;</div></div>';
+        }
+        var diff = Math.round(day.kcal - tinta);
+        var under = diff <= 0;
+        return '<div class="cell"><div class="kcirc ' + (under ? "under" : "over") + '">'
+          + (under ? "✓" : "!") + '</div>'
+          + '<div class="sub ' + (under ? "grn" : "red") + '">'
+          + (diff > 0 ? "+" : "−") + fmtInt(Math.abs(diff)) + '</div></div>';
+      }).join("");
+
+  /* protein % of target */
+  el("rowprot").innerHTML = '<div class="rlbl">Proteină<small>din ' + tintaP + ' g</small></div>'
+    + serie.map(function(day){
+        if (day.proteine == null) {
+          return '<div class="cell">' + pringSvg(null, tintaP)
+            + '<div class="sub muted">—</div></div>';
+        }
+        var pct = Math.round(day.proteine / tintaP * 100);
+        return '<div class="cell">' + pringSvg(day.proteine, tintaP)
+          + '<div class="sub' + (day.proteine >= tintaP ? " grn" : "") + '">'
+          + pct + '%</div></div>';
+      }).join("");
+
+  /* sleep clock faces */
+  el("rowsomn").innerHTML = '<div class="rlbl">Somn<small>ore</small></div>'
+    + serie.map(function(day){
+        return '<div class="cell">' + clockSvg(day) + '</div>';
+      }).join("");
+
+  /* movement */
+  var actDays = serie.filter(function(day){
+    return (day.activitati || []).length > 0;
+  }).length;
+  el("rowact").innerHTML = '<div class="rlbl">Mișcare<small>'
+    + actDays + (actDays === 1 ? " zi" : " zile") + '</small></div>'
+    + serie.map(function(day){
+        var icons = [];
+        (day.activitati || []).forEach(function(a){
+          var ic = icon(a.tip);
+          if (icons.indexOf(ic) < 0) icons.push(ic);
+        });
+        if (!icons.length) return '<div class="cell"><div class="mdot"></div></div>';
+        return '<div class="cell"><div class="actrow">'
+          + icons.slice(0,2).map(function(k){
+              return actHtml(k, icons.length >= 2);
+            }).join("")
+          + '</div></div>';
+      }).join("");
 
   if (window.KG) KG.ready();
 }
@@ -521,20 +604,27 @@ if (!window.KG) {
     dashboard: null,
     dump: {
       azi:"2026-12-30", tinta_kcal:1770, tinta_prot:200,
-      generat_la:"2026-12-30T15:46:16Z",
+      generat_la:"2026-12-30T17:14:00Z",
       mese:[
+        {data:"2026-12-24",masa:"pranz",calorii_kcal:1890,proteine_g:150},
+        {data:"2026-12-25",masa:"pranz",calorii_kcal:1955,proteine_g:140},
+        {data:"2026-12-26",masa:"pranz",calorii_kcal:1820,proteine_g:165},
+        {data:"2026-12-27",masa:"pranz",calorii_kcal:1855,proteine_g:175},
+        {data:"2026-12-28",masa:"pranz",calorii_kcal:1639,proteine_g:185},
+        {data:"2026-12-29",masa:"pranz",calorii_kcal:1860,proteine_g:155},
         {data:"2026-12-30",masa:"mic_dejun",calorii_kcal:400,proteine_g:35},
         {data:"2026-12-30",masa:"pranz",calorii_kcal:813,proteine_g:70},
-        {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:253,proteine_g:34.6}],
+        {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:253,proteine_g:34},
+        {data:"2026-12-30",masa:"cina",calorii_kcal:272,proteine_g:34}],
       greutate:[
         {data:"2026-11-29",greutate_kg:102.3,ore_somn:7},
-        {data:"2026-12-24",greutate_kg:99.1,ore_somn:7},
-        {data:"2026-12-25",greutate_kg:99.4,ore_somn:7},
-        {data:"2026-12-26",greutate_kg:99.9,ore_somn:8.5},
-        {data:"2026-12-27",greutate_kg:100.1,ore_somn:8},
-        {data:"2026-12-28",greutate_kg:99.8,ore_somn:9},
-        {data:"2026-12-29",greutate_kg:99.8,ore_somn:7},
-        {data:"2026-12-30",greutate_kg:null,ore_somn:9}],
+        {data:"2026-12-24",greutate_kg:99.1,ore_somn:7,ora_culcare:"00:30",ora_trezire:"07:30"},
+        {data:"2026-12-25",greutate_kg:99.4,ore_somn:7,ora_culcare:"01:00",ora_trezire:"08:00"},
+        {data:"2026-12-26",greutate_kg:99.9,ore_somn:8.5,ora_culcare:"23:00",ora_trezire:"07:30"},
+        {data:"2026-12-27",greutate_kg:100.1,ore_somn:8,ora_culcare:"23:30",ora_trezire:"07:30"},
+        {data:"2026-12-28",greutate_kg:99.8,ore_somn:9,ora_culcare:"22:45",ora_trezire:"07:45"},
+        {data:"2026-12-29",greutate_kg:99.8,ore_somn:7,ora_culcare:"00:15",ora_trezire:"07:15"},
+        {data:"2026-12-30",greutate_kg:null,ore_somn:9,ora_culcare:"23:00",ora_trezire:"08:00"}],
       activitati:[
         {data:"2026-12-26",tip_activitate:"inot"},
         {data:"2026-12-27",tip_activitate:"sala - full"}]
