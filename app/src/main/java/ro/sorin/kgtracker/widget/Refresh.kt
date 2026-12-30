@@ -11,8 +11,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.work.Constraints
@@ -70,7 +73,7 @@ object Refresher {
     private val loadingGeneration = AtomicInteger(0)
 
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 25
+    private const val LAYOUT_VERSION = 28
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -224,7 +227,7 @@ object Refresher {
                 // Keep the previous picture, load bar on top.
                 if (loading && !hasData && previous != null) {
                     val report = deliverSliced(
-                        context, manager, id, withLoadBar(previous), plan.slices)
+                        context, manager, id, withLoadBar(previous), plan)
                     Prefs.setRenderStatus(context,
                         "$source · loading peste anterior · ${report.describe()}" +
                             " · widgeturi=${ids.size} id=$id")
@@ -249,7 +252,7 @@ object Refresher {
                             "REZERVĂ nativă · ${w}x$h · muchii=$edgesPct% · " +
                             "negru=${(result.blackRatio * 100).toInt()}% · ${result.error ?: ""}"
                 }
-                val report = deliverSliced(context, manager, id, bitmap, plan.slices)
+                val report = deliverSliced(context, manager, id, bitmap, plan)
                 Prefs.setRenderStatus(context,
                     "$source · $what · ${report.describe()}" +
                         " · widgeturi=${ids.size} id=$id")
@@ -261,8 +264,10 @@ object Refresher {
                         manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
                             setViewVisibility(R.id.widget_placeholder, View.GONE)
                             setViewVisibility(R.id.slice_0, View.VISIBLE)
-                            for (i in 1 until sliceIds.size)
-                                setViewVisibility(sliceIds[i], View.GONE)
+                            for (i in sliceIds.indices) {
+                                if (i > 0) setViewVisibility(sliceIds[i], View.GONE)
+                                sliceMargin(i, 0)
+                            }
                             setImageViewBitmap(R.id.slice_0, small)
                         })
                         Prefs.setPrimedSlices(context, id, null)
@@ -282,14 +287,34 @@ object Refresher {
     }
 
     /**
-     * Delivers [bitmap] as [slices] horizontal slices, ONE Binder
-     * transaction per slice (see [BitmapBudget]).
+     * Negative top margin for slice [i] (v2.8 seam fix): slices after
+     * the first overlap the previous one by [overlap] px, painting
+     * duplicated boundary rows over the 1px weight-rounding gap.
+     * RemoteViews.setViewLayoutMargin exists from API 31; older
+     * devices keep the plain abutting slices (overlap 0 there).
+     */
+    private fun RemoteViews.sliceMargin(i: Int, overlap: Int) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            setViewLayoutMargin(
+                sliceIds[i], RemoteViews.MARGIN_TOP,
+                if (i == 0) 0f else -overlap.toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+        }
+    }
+
+    /**
+     * Delivers [bitmap] as horizontal slices per [plan], ONE Binder
+     * transaction per slice (see [BitmapBudget]). Each slice bitmap
+     * carries [BitmapBudget.OVERLAP_PX] duplicated rows at its bottom
+     * and each slice view after the first a matching negative top
+     * margin, so slice boundaries cannot show a seam (v2.8).
      *
      * Primed widget (a full update already landed for this slice count):
      * partial updates only, each slice replaced in place. Interruption
      * (process death, Binder refusal) leaves an old/new mix — always a
      * complete picture. Unprimed: full update first (slice 0 + tap zones
-     * + visibility), then partials 1..n-1, then mark primed.
+     * + visibility + margins), then partials 1..n-1, then mark primed.
      * Every slice is retried once; failures are reported, never swallowed.
      */
     private fun deliverSliced(
@@ -297,14 +322,30 @@ object Refresher {
         manager: AppWidgetManager,
         widgetId: Int,
         bitmap: Bitmap,
-        slices: Int,
+        plan: BitmapBudget.Plan,
     ): DeliveryReport {
-        val n = slices.coerceIn(1, sliceIds.size)
+        val n = plan.slices.coerceIn(1, sliceIds.size)
         val sliceH = bitmap.height / n
-        fun slice(i: Int) = Bitmap.createBitmap(
-            bitmap, 0, i * sliceH, bitmap.width,
-            if (i == n - 1) bitmap.height - i * sliceH else sliceH,
-        )
+        val overlap = if (Build.VERSION.SDK_INT >= 31) plan.overlapPx else 0
+        fun slice(i: Int): Bitmap {
+            val top = i * sliceH
+            val rows = sliceH + overlap
+            val avail = minOf(rows, bitmap.height - top)
+            if (avail == rows) return Bitmap.createBitmap(
+                bitmap, 0, top, bitmap.width, rows)
+            // Last slice: pad the overlap rows by stretching the final
+            // row (page background there), so every slice bitmap has
+            // identical height and fitXY scaling stays uniform.
+            val out = Bitmap.createBitmap(
+                bitmap.width, rows, Bitmap.Config.RGB_565)
+            val canvas = Canvas(out)
+            canvas.drawBitmap(bitmap, Rect(0, top, bitmap.width, top + avail),
+                Rect(0, 0, bitmap.width, avail), null)
+            canvas.drawBitmap(bitmap,
+                Rect(0, bitmap.height - 1, bitmap.width, bitmap.height),
+                Rect(0, avail, bitmap.width, rows), null)
+            return out
+        }
         val primedKey = "$n:$LAYOUT_VERSION"
         val primed = Prefs.primedSlices(context, widgetId) == primedKey
         val failures = mutableListOf<String>()
@@ -316,6 +357,7 @@ object Refresher {
                     val partial = RemoteViews(context.packageName, R.layout.widget_layout).apply {
                         setViewVisibility(R.id.widget_placeholder, View.GONE)
                         setViewVisibility(sliceIds[i], View.VISIBLE)
+                        sliceMargin(i, overlap)
                         setImageViewBitmap(sliceIds[i], slice(i))
                     }
                     manager.partiallyUpdateAppWidget(widgetId, partial)
@@ -339,8 +381,13 @@ object Refresher {
             manager.updateAppWidget(widgetId, buildRemoteViews(context, widgetId).apply {
                 setViewVisibility(R.id.widget_placeholder, View.GONE)
                 setViewVisibility(R.id.slice_0, View.VISIBLE)
-                for (i in 1 until sliceIds.size)
+                sliceMargin(0, overlap)
+                for (i in 1 until sliceIds.size) {
                     setViewVisibility(sliceIds[i], View.GONE)
+                    // Margins for slices about to be partialled in, and
+                    // reset for unused ones from an older slice count.
+                    sliceMargin(i, if (i < n) overlap else 0)
+                }
                 setImageViewBitmap(R.id.slice_0, slice(0))
             })
         }

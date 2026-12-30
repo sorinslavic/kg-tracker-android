@@ -181,15 +181,22 @@ class DataTest {
             assertTrue(plan.height <= BitmapBudget.MAX_HEIGHT + BitmapBudget.MAX_SLICES)
             assertEquals(0, plan.height % plan.slices)
             assertEquals(plan.height / plan.slices, plan.sliceHeight)
+            // v2.8 seam overlap: duplicated rows in every slice bitmap,
+            // still inside the per-transaction budget (asserted above).
+            assertEquals(if (plan.slices > 1) BitmapBudget.OVERLAP_PX else 0,
+                plan.overlapPx)
+            assertEquals(plan.sliceHeight + plan.overlapPx,
+                plan.sliceBitmapHeight)
         }
         // Sorin's tall widget: sharp, ~7 slices, not the old 449x756.
         val sorin = BitmapBudget.plan(960, 1620)
         assertEquals(960, sorin.width)
         assertTrue(sorin.height in 1620..1630)
         assertEquals(7, sorin.slices)
-        assertTrue(sorin.sliceBytes <= 450_000)
+        assertTrue(sorin.sliceBytes <= 480_000)
         // Small widget: single slice, untouched size.
         val small = BitmapBudget.plan(360, 560)
+        assertEquals(0, small.overlapPx)
         assertEquals(1, small.slices)
         assertEquals(360, small.width)
         assertEquals(560, small.height)

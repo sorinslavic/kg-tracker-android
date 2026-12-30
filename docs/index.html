@@ -368,6 +368,7 @@ function render(p){
     el("remainlbl").textContent = "kcal rămase";
     el("mealrows").innerHTML = mealRowsHtml({});
     el("prow").innerHTML = '<span class="dot" style="background:var(--prot)"></span>'
+      + '<span>Proteină</span>'
       + '<span class="v">— <small>/ 200 g</small></span>';
     el("kgval").innerHTML = '— <small>kg</small>'; el("kgdate").textContent = "";
     el("chart").innerHTML = "";
@@ -392,6 +393,7 @@ function render(p){
   el("mealrows").innerHTML = mealRowsHtml(byKey);
   el("prow").innerHTML = '<span class="dot" style="background:'
     + (prot >= tintaP ? (cssVar("--bun")) : (cssVar("--prot"))) + '"></span>'
+    + '<span>Proteină</span>'
     + '<span class="v">' + fmtKg(prot) + ' <small>/ ' + tintaP + ' g</small></span>';
 
   /* weight + deltas + area sparkline */
