@@ -1,9 +1,12 @@
 # KG Tracker — aplicație Android + widget interactiv
 
-Widget de home screen cu datele de sănătate ale lui Sorin din Supabase:
-kg + trend, kcal pe mese, proteine, somn, activitate pe ultimele 7 zile.
-Butoanele chiar funcționează: `‹` / `›` schimbă ziua, `↻` reîmprospătează
-imediat, `✳` deschide Claude.
+Widget de home screen cu datele de sănătate ale lui Sorin din Supabase.
+Sus: kcal rămase, mesele zilei, proteine. Jos: matrice pe ultimele 7 zile —
+trend de greutate, calorii față de țintă, proteine, somn, mișcare.
+Butoanele chiar funcționează: tap pe dată deschide calendarul de alegere a
+zilei, `‹` / `›` schimbă ziua, `↻` reîmprospătează imediat, `✳` deschide
+Claude. Headerul arată ziua în cuvânt lung + data („Joi · 31 dec”), cu
+butoanele alăturate la dreapta.
 
 **v2.0 — layout din HTML găzduit.** Designul widgetului e o pagină HTML
 (`docs/index.html`, servită de GitHub Pages la
@@ -22,28 +25,52 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile br
 
 - v2.6 — dump, logică în UI: aplicația cheamă
   `POST /rest/v1/rpc/widget_dump` cu `{p_cod}` și primește ultimele 45 de
-  zile de rânduri brute (mese, greutate/somn, activități). Toată agregarea
-  (grupări, delte 1/7/30, medii, somn ultimele 3 zile) se face în pagina
-  HTML (`computeDashboard`), deci o statistică nouă = doar HTML, fără SQL.
-  Navigarea ‹ › e instantă din cache-ul local al dump-ului. Dacă
-  `widget_dump` lipsește sau eșuează, aplicația cade pe vechiul
-  `widget_dashboard` per zi — nimic nu se rupe.
+  zile de rânduri brute (mese, greutate/somn, activități; somnul include
+  `ora_culcare`/`ora_trezire` ca text `HH:MM`, pentru fața de ceas). Toată
+  agregarea (grupări pe mese, delte 1/7/30, seria de 7 zile pentru matrice)
+  se face în pagina HTML (`computeDashboard`), deci o statistică nouă =
+  doar HTML, fără SQL. Navigarea ‹ › e instantă din cache-ul local al
+  dump-ului. Dacă `widget_dump` lipsește sau eșuează, aplicația cade pe
+  vechiul `widget_dashboard` per zi — nimic nu se rupe.
+- Calendar (v2.9): tap pe dată deschide în aplicație un calendar al lunii,
+  cu kcal per zi și punct la zilele cu activitate, din dump-ul cache-uit
+  (45 de zile înapoi). Tap pe zi → widgetul sare acolo, instant din cache.
 - Refresh automat la ~30 de minute (WorkManager), plus manual din widget.
 - Ultimul răspuns bun e ținut în cache; dacă rețeaua pică, widgetul arată
   datele vechi marcate „date vechi”. Cache-ul din altă zi nu e arătat ca azi.
-- Design (în `docs/index.html`): proporții kg 1/6, kcal 1/2, proteine+somn
-  1/6, activități 1/6; 3 culori cu sens — portocaliu primar, verde = în
-  limită, roșu = peste limită (proteinele sub 200 g sunt portocalii,
-  niciodată roșii, pentru că 200 g e un minim). Teme light + dark, fără
-  goluri moarte la orice dimensiune de widget.
+- Design (în `docs/index.html`), matrice 7 zile:
+  - Sus: kcal **rămase** mare (roșu „+X peste” la depășire), proteine
+    „173 g din 200”, bară subțire segmentată pe mese + kcal per masă.
+  - Greutate: valoare + linie de trend lină peste cele 7 coloane.
+  - Calorii: linie punctată = ținta (1.770); bară roșie deasupra liniei la
+    depășire, verde dedesubt sub țintă, înălțime ∝ delta, delta semnat sub.
+  - Proteină: pill-uri verticale ∝ grame, nuanță de verde mai deschisă
+    departe de țintă, mai profundă aproape de 200 g (minim, niciodată roșu).
+  - Somn: față de ceas 12h per zi (ora 12 bold), arc hașurat pe intervalul
+    culcare→trezire — trece peste miezul nopții — durată în centru.
+  - Mișcare: pictograme SVG (alergare de la Claude; mers/înot/sală Material
+    Symbols), punct discret la zilele fără activitate.
+  - Teme pereche cu variabile CSS exacte: dark **4 Grafit**
+    (`--bg #121212`, `--card #1d1d1f`, mese `#ffe08a/#ffb03a/#ff7a2f/#d0506a`,
+    proteină `#e8e8ed`) și light **6 Zăpadă** (`--bg #edf2f9`, card alb,
+    proteină `#109a8c`, accent `#2f6fe0`). Toate culorile derivă din
+    variabile; verde/roșu doar cu sens (în/peste limită).
 - Pagina HTML nu conține credențiale: aplicația îi injectează doar dump-ul
   prin `render(payload)`. Dacă descărcarea paginii eșuează,
   se folosește ultima copie bună de pe telefon, apoi copia din APK
   (același fișier, inclus ca asset la build).
+- Randare: pagina e randată offscreen la rezoluția reală a widgetului și
+  livrată ca felii orizontale de bitmap (fiecare sub limita Binder), cu
+  suprapunere de câțiva pixeli duplicați între felii și fundalul layoutului
+  nativ aliniat la temă — altfel rostul de 1px dintre felii se vede ca o
+  dungă. Randările goale/solide sunt respinse, imaginea bună anterioară e
+  păstrată.
 - Zonele de tap (fracțiuni din lățimea widgetului, rândul de header):
   dată/calendar [0, .48), `‹` [.48, .61), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1]; restul
   deschide aplicația. Definite în `TapZones.kt`, sincronizate cu grila
-  header-ului din HTML.
+  header-ului din HTML. **Lecție:** zonele de tap trebuie să fie clase
+  suportate de RemoteViews (aici `TextView` gol) — un `View` simplu face
+  launcherul să refuze tot widgetul („Couldn't add widget”).
 - Update din aplicație (v1.1): verifică GitHub Releases
   (`sorinslavic/kg-tracker-android`) la deschidere, cel mult o dată la 6 ore,
   plus buton manual „Verifică update”. Dacă există o versiune mai nouă cu APK
