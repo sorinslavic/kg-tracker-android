@@ -66,7 +66,8 @@
   /* ===== TOP: remaining kcal + protein + meal bar ===== */
   #top { display:flex; flex-direction:column; justify-content:center; padding:.1rem .35rem; min-height:0; }
   #toprow { display:flex; align-items:flex-start; justify-content:space-between; }
-  #remainval { font-size:4.6rem; font-weight:300; line-height:.95; color:var(--txt); letter-spacing:-.02em; }
+  #remainval { font-size:4.6rem; font-weight:300; line-height:.95; color:var(--pr); letter-spacing:-.02em; }
+  #remainval.over { color:var(--rau); }
   #remainlbl { font-size:1.1rem; font-weight:600; color:var(--mut); margin-top:.15rem; }
   #protbox { text-align:right; }
   #protval { font-size:4.2rem; font-weight:300; line-height:1; color:var(--txt); }
@@ -82,13 +83,13 @@
   .mcol.zero { opacity:.4; }
 
   /* ===== BOTTOM: 7-day matrix ===== */
-  #matrix { border-radius:1.35rem; padding:.7rem .8rem; min-height:0; overflow:hidden;
+  #matrix { border-radius:1.35rem; padding:.7rem .65rem; min-height:0; overflow:hidden;
             background:var(--card); border:2px solid var(--track);
             box-shadow:0 3px 12px color-mix(in srgb, var(--txt) 14%, transparent);
             position:relative; display:flex; flex-direction:column; }
   #band { position:absolute; top:.45rem; bottom:.45rem; border-radius:1.1rem;
           background:color-mix(in srgb, var(--txt) 7%, transparent); z-index:0; }
-  .mgrid { display:grid; grid-template-columns:21% repeat(7,1fr); align-items:center;
+  .mgrid { display:grid; grid-template-columns:19% repeat(7,1fr); align-items:center;
            position:relative; z-index:1; }
   #dayhead { padding-bottom:.25rem; }
   #dayhead .dh { text-align:center; font-size:1.05rem; font-weight:700; color:var(--mut); }
@@ -96,28 +97,32 @@
   .mrow2 { flex:1; min-height:0; border-top:1px solid color-mix(in srgb, var(--track) 65%, transparent); }
   .rlbl { font-size:1.22rem; font-weight:800; line-height:1.15; padding-right:.3rem; }
   .rlbl small { display:block; font-size:.92rem; font-weight:600; color:var(--mut); }
-  .cell { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; }
+  .rlbl small.somnicon { margin-top:.15rem; line-height:0; }
+  .cell { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; min-width:0; }
   .cell .sub { font-size:.88rem; font-weight:800; margin-top:.18rem; white-space:nowrap; }
 
   /* weight row */
   #kgval { font-size:2rem; font-weight:900; line-height:1; }
   #kgval small { font-size:.95rem; font-weight:600; color:var(--mut); }
-  #kgtrend { grid-column:2 / 9; height:100%; min-height:2.2rem; width:100%; }
+  #kgtrend { grid-column:2 / 9; height:100%; min-height:2.2rem; width:100%; position:relative; }
+  #kgtrend svg { position:absolute; inset:0; width:100%; height:100%; }
+  .kgdot { position:absolute; width:.52rem; height:.52rem; border-radius:50%;
+           transform:translate(-50%,-50%); }
+  .kgdot.last { width:.72rem; height:.72rem; }
 
   /* kcal delta bars vs dashed target line */
-  .targetline { position:absolute; left:21%; right:0; border-top:2px dashed
+  .targetline { position:absolute; left:19%; right:0; border-top:2px dashed
                 color-mix(in srgb, var(--mut) 55%, transparent); z-index:0; }
   #rowkcal .targetline { top:calc(50% - .62rem); }
-  #rowprot .targetline { top:calc(50% - 2.12rem); }
   .kchart { position:relative; width:100%; height:3rem; }
-  .kbar { position:absolute; left:50%; transform:translateX(-50%); width:1.05rem; border-radius:.55rem; }
+  .kbar { position:absolute; left:50%; transform:translateX(-50%); width:.72rem; border-radius:.16rem; }
   .kbar.over { bottom:50%; background:color-mix(in srgb, var(--rau) 82%, var(--kg)); }
   .kbar.under { top:50%; background:color-mix(in srgb, var(--bun) 78%, var(--mint)); }
   .pchart { width:100%; height:3rem; display:flex; align-items:flex-end; justify-content:center; }
   .pbar { width:1.18rem; border-radius:.62rem; min-height:.35rem; }
 
   /* sleep clock faces */
-  .clock { width:3.15rem; height:3.15rem; display:block; }
+  .clock { width:2.75rem; height:2.75rem; max-width:100%; display:block; }
 
   /* movement pictograms */
   .act { flex:none; color:var(--kg); display:flex; align-items:center; justify-content:center; }
@@ -145,7 +150,7 @@
 
   <div id="top">
     <div id="toprow">
-      <div><div id="remainval">—</div><div id="remainlbl">din 1.770 kcal</div></div>
+      <div><div id="remainval">—</div><div id="remainlbl">kcal rămase</div></div>
       <div id="protbox"><div id="protval">—</div><div id="protlbl">proteină din 200</div></div>
     </div>
     <div id="mealbar"></div>
@@ -224,10 +229,16 @@ var ACT_SVG = {
       + '<path d="M2.5 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>'
       + '<path d="M2.5 19.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
   sala: '<path d="M6.5 6v12M3.8 8.8v6.4M17.5 6v12M20.2 8.8v6.4M6.5 12h11"/>',
-  alerg:'<circle cx="15.5" cy="4.2" r="2.2" fill="currentColor" stroke="none"/>'
-      + '<path d="M13.5 7.5 10 11l2.2 3L11 20M10 11l-4.2 1.2M12.2 14l4 1.8 1.2 4.7M13.5 7.5l3.8 2.3"/>',
-  mers: '<circle cx="13" cy="4.2" r="2.2" fill="currentColor" stroke="none"/>'
-      + '<path d="M12.5 7.5v5L9.5 20M12.5 12.5l3 3.2V21M12.5 8.5 9.5 11M12.5 8.5l3 2"/>',
+  alerg:'<circle cx="16" cy="3.8" r="2.2" fill="currentColor" stroke="none"/>'
+      + '<path d="M14.8 6.8 11.5 10.8"/>'
+      + '<path d="M13.8 8.2 17 10l-1.6 2.8"/>'
+      + '<path d="M13.8 8.2 10.2 9.6l1.4 2.6"/>'
+      + '<path d="M11.5 10.8 15 13.4l-.4 4.6 2.6 1.6"/>'
+      + '<path d="M11.5 10.8 8.2 14.6 4.6 14.2"/>',
+  mers: '<circle cx="13.2" cy="3.8" r="2.2" fill="currentColor" stroke="none"/>'
+      + '<path d="M12.8 6.8v5.2"/>'
+      + '<path d="M12.8 8.4 10 11.4M12.8 8.4l2.9 2.4"/>'
+      + '<path d="M12.8 12 9.8 16l-.6 4.6M12.8 12l3.2 3.4.8 4.8"/>',
   alt:  '<path d="M13 2.5 5 13.5h5L9.5 21.5 19 10h-5.5z" fill="currentColor" stroke="none"/>'
 };
 function actHtml(key, small){
@@ -337,7 +348,7 @@ function clockSvg(day){
   var h = sleepHours(day.ore_somn);
   var track = cssVar("--track"), somn = cssVar("--somn"), bar = cssVar("--somnbar");
   var txt = cssVar("--txt"), mut = cssVar("--mut");
-  var R = 40, C = 2*Math.PI*R;
+  var R = 40;
   var s = '<svg class="clock" viewBox="0 0 100 100">';
   /* 12h ticks; 12 o'clock bold + longer */
   for (var t = 0; t < 12; t++) {
@@ -361,10 +372,20 @@ function clockSvg(day){
       startFrac = 0;
       lenFrac = Math.min(1, h / 12);
     }
-    s += '<g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r="' + R
-       + '" fill="none" stroke="' + bar + '" stroke-width="9" stroke-linecap="round"'
-       + ' stroke-dasharray="' + (lenFrac*C).toFixed(1) + ' ' + C.toFixed(1)
-       + '" stroke-dashoffset="' + (-startFrac*C).toFixed(1) + '"/></g>';
+    /* explicit arc path: wraps past 12 o'clock (23:00 -> 06:30) */
+    var pol = function(frac){
+      var ang = frac * 2*Math.PI;
+      return [(50 + R*Math.sin(ang)).toFixed(1), (50 - R*Math.cos(ang)).toFixed(1)];
+    };
+    if (lenFrac >= 0.999) {
+      s += '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + bar
+         + '" stroke-width="9"/>';
+    } else {
+      var pA = pol(startFrac), pB = pol(startFrac + lenFrac);
+      s += '<path d="M' + pA[0] + ',' + pA[1] + ' A' + R + ',' + R + ' 0 '
+         + (lenFrac > 0.5 ? 1 : 0) + ' 1 ' + pB[0] + ',' + pB[1]
+         + '" fill="none" stroke="' + bar + '" stroke-width="9" stroke-linecap="round"/>';
+    }
     s += '<text x="50" y="57" text-anchor="middle" font-size="23" font-weight="800" fill="'
        + txt + '">' + fmtSleepNum(h) + 'h</text>';
   } else {
@@ -399,7 +420,7 @@ function render(p){
   /* skeleton / no data: placeholders, never a background-only page */
   if (!d) {
     el("remainval").className = ""; el("remainval").innerHTML = '<span class="gry">…</span>';
-    el("remainlbl").textContent = "din 1.770 kcal";
+    el("remainlbl").textContent = "kcal rămase";
     el("protval").textContent = "—"; el("protlbl").textContent = "proteină din 200";
     el("mealbar").innerHTML = '<div class="seg rest" style="flex:1"></div>';
     el("mealcols").innerHTML = MEALS.map(function(m){
@@ -419,9 +440,9 @@ function render(p){
   (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
 
   /* ===== TOP ===== */
-  el("remainval").className = "";
-  el("remainval").textContent = fmtInt(kcal);
-  el("remainlbl").textContent = "din " + fmtInt(tinta) + " kcal";
+  el("remainval").className = over ? "over" : "";
+  el("remainval").textContent = over ? "+" + fmtInt(kcal - tinta) : fmtInt(tinta - kcal);
+  el("remainlbl").textContent = over ? "kcal peste" : "kcal rămase";
   el("protval").className = prot >= tintaP ? "done" : "";
   el("protval").innerHTML = fmtInt(prot) + ' <small>g</small>';
   el("protlbl").textContent = "proteină din " + tintaP;
@@ -463,11 +484,11 @@ function render(p){
     });
   }
 
-  /* today/selected column band: label 21%, each day (79/7)% */
+  /* today/selected column band: label 19%, each day (81/7)% */
   var band = el("band");
   band.style.display = "block";
-  band.style.left = "calc(.8rem + (100% - 1.6rem) * 0.8871)";
-  band.style.width = "calc((100% - 1.6rem) * 0.1129)";
+  band.style.left = "calc(.65rem + (100% - 1.3rem) * 0.8843)";
+  band.style.width = "calc((100% - 1.3rem) * 0.1157)";
 
   el("dayhead").innerHTML = "<div></div>" + serie.map(function(day, i){
     var date = parseDate(day.data);
@@ -497,18 +518,20 @@ function render(p){
              + " " + p2[0].toFixed(1) + "," + p2[1].toFixed(1);
     }
     var line = cssVar("--txt");
-    trendSvg = '<svg id="kgtrend" viewBox="0 0 100 42" preserveAspectRatio="none">'
+    trendSvg = '<div id="kgtrend"><svg viewBox="0 0 100 42" preserveAspectRatio="none">'
       + (pts.length >= 2
           ? '<path d="' + curve + '" fill="none" stroke="' + line
             + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
             + ' vector-effect="non-scaling-stroke"/>'
           : "")
+      + '</svg>'
       + xy.map(function(pt, idx){
           var last = idx === xy.length - 1;
-          return '<circle cx="' + pt[0].toFixed(1) + '" cy="' + pt[1].toFixed(1)
-            + '" r="' + (last ? 2.6 : 1.7) + '" fill="' + line + '"/>';
+          return '<span class="kgdot' + (last ? " last" : "") + '" style="left:'
+            + pt[0].toFixed(1) + '%;top:' + (pt[1]/42*100).toFixed(1)
+            + '%;background:' + line + '"></span>';
         }).join("")
-      + '</svg>';
+      + '</div>';
   }
   var kgDate = parseDate(d.kg_data);
   var FULLDAYS = ["duminică","luni","marți","miercuri","joi","vineri","sâmbătă"];
@@ -520,14 +543,14 @@ function render(p){
   /* kcal delta bars vs dashed target line */
   var maxDelta = 650;
   el("rowkcal").innerHTML = '<div class="targetline"></div>'
-    + '<div class="rlbl">Calorii<small>față de țintă</small></div>'
+    + '<div class="rlbl">Calorii</div>'
     + serie.map(function(day){
         if (day.kcal == null) {
           return '<div class="cell"><div class="kchart"></div><div class="sub muted">—</div></div>';
         }
         var diff = Math.round(day.kcal - tinta);
         var overD = diff > 0;
-        var bh = Math.max(0.16, Math.min(1, Math.abs(diff)/maxDelta) * 1.42);
+        var bh = Math.max(0.14, Math.min(1, Math.abs(diff)/maxDelta) * 1.42);
         return '<div class="cell"><div class="kchart"><div class="kbar '
           + (overD ? "over" : "under") + '" style="height:' + bh.toFixed(2) + 'rem"></div></div>'
           + '<div class="sub ' + (overD ? "red" : "grn") + '">'
@@ -535,8 +558,7 @@ function render(p){
       }).join("");
 
   /* protein pills toward dashed target; deeper green when closer */
-  el("rowprot").innerHTML = '<div class="targetline"></div>'
-    + '<div class="rlbl">Proteină<small>din ' + tintaP + ' g</small></div>'
+  el("rowprot").innerHTML = '<div class="rlbl">Proteină</div>'
     + serie.map(function(day){
         if (day.proteine == null) {
           return '<div class="cell"><div class="pchart"></div><div class="sub muted">—</div></div>';
@@ -551,13 +573,9 @@ function render(p){
       }).join("");
 
   /* sleep clock faces */
-  var selDay = serie[serie.length-1] || {};
-  var fmtClock = function(v){ var m = parseClock(v); if (m == null) return null;
-    var hh = Math.floor(m/60), mm = m % 60;
-    return (hh<10?"0":"") + hh + ":" + (mm<10?"0":"") + mm; };
-  var c1 = fmtClock(selDay.ora_culcare), c2 = fmtClock(selDay.ora_trezire);
-  var somnSub = (c1 && c2) ? c1 + "–" + c2 : "ore";
-  el("rowsomn").innerHTML = '<div class="rlbl">Somn<small>' + somnSub + '</small></div>'
+  el("rowsomn").innerHTML = '<div class="rlbl">Somn<small class="somnicon">'
+    + '<svg viewBox="0 0 24 24" width="20" height="20" fill="var(--somn)"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 1 0 11 11z"/></svg>'
+    + '</small></div>'
     + serie.map(function(day){
         return '<div class="cell">' + clockSvg(day) + '</div>';
       }).join("");
@@ -605,7 +623,7 @@ if (!window.KG) {
         {data:"2026-12-30",masa:"mic_dejun",calorii_kcal:400,proteine_g:35},
         {data:"2026-12-30",masa:"pranz",calorii_kcal:813,proteine_g:70},
         {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:253,proteine_g:34},
-        {data:"2026-12-30",masa:"cina",calorii_kcal:327,proteine_g:45}],
+        {data:"2026-12-30",masa:"cina",calorii_kcal:272,proteine_g:45}],
       greutate:[
         {data:"2026-11-29",greutate_kg:102.3,ore_somn:7},
         {data:"2026-12-24",greutate_kg:99.1,ore_somn:7,ora_culcare:"00:30",ora_trezire:"07:30"},
