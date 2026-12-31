@@ -76,7 +76,7 @@ object Refresher {
     private val loadingGeneration = AtomicInteger(0)
 
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 28
+    private const val LAYOUT_VERSION = 29
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(

@@ -12,8 +12,8 @@
   remaining + protein + segmented meal bar; bottom 7-day matrix (weight
   trend, kcal vs target, protein %, sleep clock faces, movement).
   Themes: dark = "4 Grafit", light = "6 Zăpadă" (exact CSS variables).
-  Tap zones (fractions of widget width, header): prev [0,.14) ·
-  date/calendar [.14,.61) · next [.61,.74) · refresh [.74,.87) · claude [.87,1].
+  Tap zones (fractions of widget width, header): date/calendar [0,.48) ·
+  prev [.48,.61) · next [.61,.74) · refresh [.74,.87) · claude [.87,1].
   Header row = 0.42fr of 6.42fr total. Sync: TapZones.kt.
 -->
 <style>
@@ -50,14 +50,14 @@
   .gry { opacity:.4; }
 
   /* header — columns synced with TapZones.kt */
-  #hdr { display:grid; grid-template-columns:14% 47% 13% 13% 13%; align-items:center; }
+  #hdr { display:grid; grid-template-columns:48% 13% 13% 13% 13%; align-items:center; }
   .hbtn { justify-self:center; width:2.7rem; height:2.7rem; border-radius:50%;
           display:flex; align-items:center; justify-content:center;
           font-size:1.45rem; font-weight:800;
           background:var(--card); border:2px solid var(--track); color:var(--txt); }
   .hbtn.off { opacity:.28; }
   #datebox { padding-left:.2rem; min-width:0; }
-  #datelbl { font-size:1.38rem; font-weight:700; white-space:nowrap; }
+  #datelbl { font-size:1.32rem; font-weight:700; white-space:nowrap; }
   #ts { font-size:.92rem; color:var(--mut); white-space:nowrap; }
   #loadbar { position:absolute; top:0; left:0; height:.28rem; width:38%;
              background:var(--kg); border-radius:0 0 .3rem 0; display:none; z-index:5; }
@@ -141,8 +141,8 @@
 <div id="root">
   <div id="loadbar"></div>
   <div id="hdr">
-    <div class="hbtn">‹</div>
     <div id="datebox"><div id="datelbl">—</div><div id="ts"></div></div>
+    <div class="hbtn">‹</div>
     <div class="hbtn" id="btnnext">›</div>
     <div class="hbtn">↻</div>
     <div class="hbtn">✳</div>
@@ -178,6 +178,7 @@ var MEALS = [
   { key:"cina",      name:"Cină",      color:"--ci" }
 ];
 var DAYS = ["Du","Lu","Ma","Mi","Jo","Vi","Sâ"];
+var FULLDAYS_HDR = ["Duminică","Luni","Marți","Miercuri","Joi","Vineri","Sâmbătă"];
 var MONTHS = ["ian","feb","mar","apr","mai","iun","iul","aug","sep","oct","noi","dec"];
 
 function fmtInt(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
@@ -395,7 +396,7 @@ function render(p){
 
   var sel = parseDate(p.selectedDate), today = parseDate(p.today);
   var isToday = sel && today && sel.getTime() === today.getTime();
-  el("datelbl").textContent = (isToday ? "Azi · " : "") + fmtDay(sel);
+  el("datelbl").textContent = sel ? FULLDAYS_HDR[sel.getDay()] + " · " + sel.getDate() + " " + MONTHS[sel.getMonth()] : "—";
   el("btnnext").className = "hbtn" + (isToday ? " off" : "");
   var d = (p.dump && p.selectedDate)
     ? computeDashboard(p.dump, p.selectedDate)

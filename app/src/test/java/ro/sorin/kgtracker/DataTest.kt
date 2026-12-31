@@ -130,8 +130,8 @@ class DataTest {
 
     @Test fun tapZones() {
         val h = TapZones.HEADER_FRACTION / 2
-        assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.05f, h))
-        assertEquals(TapZones.Zone.DATE, TapZones.zoneAt(0.35f, h)) // date -> calendar
+        assertEquals(TapZones.Zone.DATE, TapZones.zoneAt(0.05f, h))
+        assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.55f, h))
         assertEquals(TapZones.Zone.NEXT, TapZones.zoneAt(0.67f, h))
         assertEquals(TapZones.Zone.REFRESH, TapZones.zoneAt(0.80f, h))
         assertEquals(TapZones.Zone.CLAUDE, TapZones.zoneAt(0.95f, h))

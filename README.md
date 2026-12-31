@@ -41,7 +41,7 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile br
   se folosește ultima copie bună de pe telefon, apoi copia din APK
   (același fișier, inclus ca asset la build).
 - Zonele de tap (fracțiuni din lățimea widgetului, rândul de header):
-  `‹` [0, .14), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1]; restul
+  dată/calendar [0, .48), `‹` [.48, .61), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1]; restul
   deschide aplicația. Definite în `TapZones.kt`, sincronizate cu grila
   header-ului din HTML.
 - Update din aplicație (v1.1): verifică GitHub Releases
