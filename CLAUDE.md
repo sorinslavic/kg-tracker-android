@@ -15,7 +15,7 @@ Pentru orice AI care modifică repo-ul. Detaliile tehnice (randare, zone de tap,
 - Rândurile au **pictograme, fără etichete text**: flacără, pulpă de pui, lună, puls.
 - **Greutate:** linie plină între cântăriri reale. În zilele fără cântar, puncte-puncte la ultima greutate cunoscută, fără punct plin.
 - **Calorii:** bare sus/jos față de linia punctată a țintei. Verde sub țintă și până la +50 kcal (`TOL_KCAL`), roșu peste. Capete drepte, și la bara cu mesele de sus.
-- **Proteină:** bare care cresc spre țintă, **fără linie punctată**, cu capete drepte și niciodată roșii.
+- **Proteină:** bare care cresc spre țintă, **fără linie punctată**, cu capete drepte și niciodată roșii. Nuanța arată apropierea de țintă: verde foarte deschis la 100 g, verde plin la 200 g.
 - **Somn:** ceas de 12 ore, arc de la culcare la trezire, trecut corect peste miezul nopții. Cercul exterior gros arată cât a dormit, cercul interior subțire, gri, arată idealul 23:00–07:00. Capetele arcelor sunt **drepte**, fără hașură și fără nuanțe. Ceasul e verde când intervalul e acoperit, cu toleranța `IDEAL_TOL`.
 - **Mișcare:** o pictogramă pe tip (alergat, înot, sală, mers, ski). Două activități într-o zi stau una sub alta.
 
