@@ -323,15 +323,17 @@ function computeDashboard(dump, selStr){
   for (var i = 6; i >= 0; i--) {
     var day = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - i);
     var ds = dateStr(day);
-    /* doar cântăririle reale: fără punct în zilele fără cântar */
-    var kgReal = null;
-    weights.forEach(function(r){ if (r.data === ds) kgReal = r.greutate_kg; });
+    /* zi fără cântar: se estimează ultima greutate cunoscută (kg_est) */
+    var kgVal = null, kgEst = false;
+    weights.forEach(function(r){
+      if (r.data <= ds) { kgVal = r.greutate_kg; kgEst = r.data !== ds; }
+    });
     var row = rowByDay[ds] || {};
     serie7.push({
       data: ds,
       kcal: hasFood[ds] ? kcalDay[ds] : null,
       proteine: hasFood[ds] ? protDay[ds] : null,
-      kg: kgReal,
+      kg: kgVal, kg_est: kgEst,
       ore_somn: (row.ore_somn != null) ? row.ore_somn : null,
       ora_culcare: row.ora_culcare || null,
       ora_trezire: row.ora_trezire || null,
@@ -534,7 +536,7 @@ function render(p){
   }).join("");
 
   /* weight trend across the 7 columns */
-  var pts = serie.map(function(day, i){ return { i:i, kg:day.kg }; })
+  var pts = serie.map(function(day, i){ return { i:i, kg:day.kg, est:!!day.kg_est }; })
     .filter(function(x){ return x.kg != null; });
   var trendSvg = "";
   if (pts.length >= 1) {
@@ -545,24 +547,33 @@ function render(p){
     var xy = pts.map(function(x){
       return [(x.i + 0.5) * (100/7), 36 - (x.kg-lo)/(hi-lo)*30];
     });
-    var curve = "M" + xy[0][0].toFixed(1) + "," + xy[0][1].toFixed(1);
+    /* linie plină între cântăriri reale, puncte-puncte spre/dinspre zile estimate */
+    var solid = "", dotted = "";
     for (var ci = 0; ci < xy.length - 1; ci++) {
       var p0 = xy[Math.max(0, ci-1)], p1 = xy[ci], p2 = xy[ci+1],
           p3 = xy[Math.min(xy.length-1, ci+2)];
-      curve += " C" + (p1[0] + (p2[0]-p0[0])/6).toFixed(1) + "," + (p1[1] + (p2[1]-p0[1])/6).toFixed(1)
-             + " " + (p2[0] - (p3[0]-p1[0])/6).toFixed(1) + "," + (p2[1] - (p3[1]-p1[1])/6).toFixed(1)
+      var flat = p1[1] === p2[1];
+      var c1y = flat ? p1[1] : p1[1] + (p2[1]-p0[1])/6, c2y = flat ? p2[1] : p2[1] - (p3[1]-p1[1])/6;
+      var seg = "M" + p1[0].toFixed(1) + "," + p1[1].toFixed(1)
+             + " C" + (p1[0] + (p2[0]-p0[0])/6).toFixed(1) + "," + c1y.toFixed(1)
+             + " " + (p2[0] - (p3[0]-p1[0])/6).toFixed(1) + "," + c2y.toFixed(1)
              + " " + p2[0].toFixed(1) + "," + p2[1].toFixed(1);
+      if (pts[ci].est || pts[ci+1].est) dotted += seg; else solid += seg;
     }
+    var lastReal = -1;
+    pts.forEach(function(x, k){ if (!x.est) lastReal = k; });
     var line = cssVar("--txt");
     trendSvg = '<div id="kgtrend"><svg viewBox="0 0 100 42" preserveAspectRatio="none">'
-      + (pts.length >= 2
-          ? '<path d="' + curve + '" fill="none" stroke="' + line
+      + (solid ? '<path d="' + solid + '" fill="none" stroke="' + line
             + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
-            + ' vector-effect="non-scaling-stroke"/>'
-          : "")
+            + ' vector-effect="non-scaling-stroke"/>' : "")
+      + (dotted ? '<path d="' + dotted + '" fill="none" stroke="' + line
+            + '" stroke-width="2.4" stroke-opacity=".6" stroke-linecap="round"'
+            + ' stroke-dasharray="0.1 5.5" vector-effect="non-scaling-stroke"/>' : "")
       + '</svg>'
       + xy.map(function(pt, idx){
-          var last = idx === xy.length - 1;
+          if (pts[idx].est) return "";
+          var last = idx === lastReal;
           return '<span class="kgdot' + (last ? " last" : "") + '" style="left:'
             + pt[0].toFixed(1) + '%;top:' + (pt[1]/42*100).toFixed(1)
             + '%;background:' + line + '"></span>';
@@ -664,7 +675,7 @@ if (!window.KG) {
         {data:"2026-12-24",greutate_kg:80.6,ore_somn:7.5,ora_culcare:"23:30",ora_trezire:"07:00"},
         {data:"2026-12-25",greutate_kg:80.9,ore_somn:7.5,ora_culcare:"00:30",ora_trezire:"08:00"},
         {data:"2026-12-26",greutate_kg:80.4,ore_somn:8,ora_culcare:"23:00",ora_trezire:"07:00"},
-        {data:"2026-12-27",greutate_kg:80.2,ore_somn:8,ora_culcare:"22:45",ora_trezire:"06:45"},
+        {data:"2026-12-27",greutate_kg:null,ore_somn:8,ora_culcare:"22:45",ora_trezire:"06:45"},
         {data:"2026-12-28",greutate_kg:80.0,ore_somn:8.5,ora_culcare:"23:15",ora_trezire:"07:45"},
         {data:"2026-12-29",greutate_kg:79.8,ore_somn:7,ora_culcare:"00:00",ora_trezire:"07:00"},
         {data:"2026-12-30",greutate_kg:null,ore_somn:8,ora_culcare:"23:30",ora_trezire:"07:30"}],
