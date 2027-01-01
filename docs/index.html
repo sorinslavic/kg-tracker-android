@@ -97,8 +97,8 @@
   .mrow2 { flex:1; min-height:0; border-top:1px solid color-mix(in srgb, var(--track) 65%, transparent); }
   .rlbl { font-size:1.22rem; font-weight:800; line-height:1.15; padding-right:.3rem; }
   .rlbl small { display:block; font-size:.92rem; font-weight:600; color:var(--mut); }
-  .rlbl small.ricon { margin-top:.2rem; display:flex; align-items:center; gap:.3rem; line-height:1; }
-  .rlbl small.ricon svg { width:1.55rem; height:1.55rem; flex:none; display:block; }
+  .rlbl small.ricon { display:inline-flex; flex-direction:column; align-items:center; gap:.2rem; line-height:1; }
+  .rlbl small.ricon svg { width:2.5rem; height:2.5rem; flex:none; display:block; }
   .cell { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; min-width:0; }
   .cell .sub { font-size:.88rem; font-weight:800; margin-top:.18rem; white-space:nowrap; }
 
@@ -590,7 +590,7 @@ function render(p){
   /* kcal delta bars vs dashed target line */
   var maxDelta = 650;
   el("rowkcal").innerHTML = '<div class="targetline"></div>'
-    + '<div class="rlbl">Calorii' + rowIcon("kcal") + '</div>'
+    + '<div class="rlbl">' + rowIcon("kcal") + '</div>'
     + serie.map(function(day){
         if (day.kcal == null) {
           return '<div class="cell"><div class="kchart"></div><div class="sub muted">—</div></div>';
@@ -605,7 +605,7 @@ function render(p){
       }).join("");
 
   /* protein pills toward dashed target; deeper green when closer */
-  el("rowprot").innerHTML = '<div class="rlbl">Proteină' + rowIcon("prot") + '</div>'
+  el("rowprot").innerHTML = '<div class="rlbl">' + rowIcon("prot") + '</div>'
     + serie.map(function(day){
         if (day.proteine == null) {
           return '<div class="cell"><div class="pchart"></div><div class="sub muted">—</div></div>';
@@ -620,7 +620,7 @@ function render(p){
       }).join("");
 
   /* sleep clock faces */
-  el("rowsomn").innerHTML = '<div class="rlbl">Somn' + rowIcon("somn") + '</div>'
+  el("rowsomn").innerHTML = '<div class="rlbl">' + rowIcon("somn") + '</div>'
     + serie.map(function(day){
         return '<div class="cell">' + clockSvg(day) + '</div>';
       }).join("");
@@ -629,7 +629,7 @@ function render(p){
   var actDays = serie.filter(function(day){
     return (day.activitati || []).length > 0;
   }).length;
-  el("rowact").innerHTML = '<div class="rlbl">Mișcare'
+  el("rowact").innerHTML = '<div class="rlbl">'
     + rowIcon("act", actDays + (actDays === 1 ? " zi" : " zile")) + '</div>'
     + serie.map(function(day){
         var icons = [];
