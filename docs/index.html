@@ -75,7 +75,7 @@
   #protval.done { color:var(--bun); }
   #protlbl { font-size:1.05rem; font-weight:600; color:var(--mut); margin-top:.15rem; }
   #mealbar { display:flex; gap:.3rem; height:.42rem; margin:.9rem 0 .6rem; }
-  #mealbar .seg { border-radius:.25rem; min-width:0; filter:saturate(.72) brightness(.96); }
+  #mealbar .seg { min-width:0; filter:saturate(.72) brightness(.96); }
   #mealbar .seg.rest { background:var(--track); }
   #mealcols { display:grid; grid-template-columns:repeat(4,1fr); }
   .mcol .mv { font-size:1.45rem; font-weight:900; white-space:nowrap; }
@@ -116,12 +116,12 @@
                 color-mix(in srgb, var(--mut) 55%, transparent); z-index:0; }
   #rowkcal .targetline { top:calc(50% - .62rem); }
   .kchart { position:relative; width:100%; height:3rem; }
-  .kbar { position:absolute; left:50%; transform:translateX(-50%); width:.72rem; border-radius:.16rem; }
+  .kbar { position:absolute; left:50%; transform:translateX(-50%); width:.72rem; }
   .kbar.over { bottom:50%; background:color-mix(in srgb, var(--rau) 82%, var(--kg)); }
   .kbar.under { top:50%; background:color-mix(in srgb, var(--bun) 78%, var(--mint)); }
   .kbar.over.ok { background:color-mix(in srgb, var(--bun) 78%, var(--mint)); }
   .pchart { width:100%; height:3rem; display:flex; align-items:flex-end; justify-content:center; }
-  .pbar { width:1.18rem; border-radius:.62rem; min-height:.35rem; }
+  .pbar { width:1.18rem; min-height:.35rem; }
 
   /* sleep clock faces */
   .clock { width:2.75rem; height:2.75rem; max-width:100%; display:block; }
@@ -393,10 +393,14 @@ function clockSvg(day){
     var ang = frac * 2*Math.PI;
     return [(50 + R*Math.sin(ang)).toFixed(1), (50 - R*Math.cos(ang)).toFixed(1)];
   };
-  /* hașura = perioada ideală; rămâne vizibilă doar unde n-ai dormit */
-  var iA = pol((IDEAL_START % 720)/720), iB = pol((IDEAL_START % 720 + IDEAL_LEN)/720);
-  s += '<path d="M' + iA[0] + ',' + iA[1] + ' A' + R + ',' + R + ' 0 1 1 ' + iB[0] + ',' + iB[1]
-     + '" fill="none" stroke="' + txt + '" stroke-opacity=".75" stroke-width="9" stroke-dasharray="2.8 3.4"/>';
+  /* cercul interior = perioada ideală, mereu în același loc; cel exterior = cât ai dormit */
+  var RI = 30.5, ang0 = (IDEAL_START % 720)/720 * 2*Math.PI, ang1 = ang0 + IDEAL_LEN/720 * 2*Math.PI;
+  var idealArc = function(col){
+    return '<path d="M' + (50 + RI*Math.sin(ang0)).toFixed(3) + ',' + (50 - RI*Math.cos(ang0)).toFixed(3)
+      + ' A' + RI + ',' + RI + ' 0 1 1 ' + (50 + RI*Math.sin(ang1)).toFixed(3) + ',' + (50 - RI*Math.cos(ang1)).toFixed(3)
+      + '" fill="none" stroke="' + col + '" stroke-width="4"/>';
+  };
+  s += idealArc(cssVar("--mut"));
   var ideal = false;
   if (h != null) {
     var startMin = parseClock(day.ora_culcare), endMin = parseClock(day.ora_trezire);
@@ -419,9 +423,9 @@ function clockSvg(day){
       var pA = pol(startFrac), pB = pol(startFrac + lenFrac);
       s += '<path d="M' + pA[0] + ',' + pA[1] + ' A' + R + ',' + R + ' 0 '
          + (lenFrac > 0.5 ? 1 : 0) + ' 1 ' + pB[0] + ',' + pB[1]
-         + '" fill="none" stroke="' + bar + '" stroke-width="9" stroke-linecap="round"/>';
+         + '" fill="none" stroke="' + bar + '" stroke-width="9"/>';
     }
-    s += '<text x="50" y="57" text-anchor="middle" font-size="23" font-weight="800" fill="'
+    s += '<text x="50" y="57" text-anchor="middle" font-size="20" font-weight="800" fill="'
        + txt + '">' + fmtSleepNum(h) + 'h</text>';
   } else {
     s += '<text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="'

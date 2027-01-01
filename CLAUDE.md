@@ -14,9 +14,9 @@ Pentru orice AI care modifică repo-ul. Detaliile tehnice (randare, zone de tap,
 - Matrice de 7 zile, 5 rânduri: greutate, calorii, proteină, somn, mișcare. Nu mai încap zile sau rânduri; ce se adaugă înlocuiește ceva.
 - Rândurile au **pictograme, fără etichete text**: flacără, pulpă de pui, lună, puls.
 - **Greutate:** linie plină între cântăriri reale. În zilele fără cântar, puncte-puncte la ultima greutate cunoscută, fără punct plin.
-- **Calorii:** bare sus/jos față de linia punctată a țintei. Verde sub țintă și până la +50 kcal (`TOL_KCAL`), roșu peste.
-- **Proteină:** bare care cresc spre țintă, **fără linie punctată** și niciodată roșii.
-- **Somn:** ceas de 12 ore, arc de la culcare la trezire, trecut corect peste miezul nopții. Partea nedormită din 23:00–07:00 e hașurată. Ceasul e verde când intervalul e acoperit, cu toleranța `IDEAL_TOL`.
+- **Calorii:** bare sus/jos față de linia punctată a țintei. Verde sub țintă și până la +50 kcal (`TOL_KCAL`), roșu peste. Capete drepte, și la bara cu mesele de sus.
+- **Proteină:** bare care cresc spre țintă, **fără linie punctată**, cu capete drepte și niciodată roșii.
+- **Somn:** ceas de 12 ore, arc de la culcare la trezire, trecut corect peste miezul nopții. Cercul exterior gros arată cât a dormit, cercul interior subțire, gri, arată idealul 23:00–07:00. Capetele arcelor sunt **drepte**, fără hașură și fără nuanțe. Ceasul e verde când intervalul e acoperit, cu toleranța `IDEAL_TOL`.
 - **Mișcare:** o pictogramă pe tip (alergat, înot, sală, mers, ski). Două activități într-o zi stau una sub alta.
 
 ## Date și securitate
