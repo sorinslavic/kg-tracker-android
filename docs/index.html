@@ -118,6 +118,7 @@
   .kbar { position:absolute; left:50%; transform:translateX(-50%); width:.72rem; border-radius:.16rem; }
   .kbar.over { bottom:50%; background:color-mix(in srgb, var(--rau) 82%, var(--kg)); }
   .kbar.under { top:50%; background:color-mix(in srgb, var(--bun) 78%, var(--mint)); }
+  .kbar.over.ok { background:color-mix(in srgb, var(--bun) 78%, var(--mint)); }
   .pchart { width:100%; height:3rem; display:flex; align-items:flex-end; justify-content:center; }
   .pbar { width:1.18rem; border-radius:.62rem; min-height:.35rem; }
 
@@ -127,8 +128,9 @@
   /* movement pictograms */
   .act { flex:none; color:var(--kg); display:flex; align-items:center; justify-content:center; }
   .act svg { width:2.3rem; height:2.3rem; display:block; }
-  .act.sm svg { width:1.7rem; height:1.7rem; }
-  .actrow { display:flex; gap:.18rem; justify-content:center; }
+  /* două activități într-o zi: una sub alta, ca să încapă în coloană */
+  .act.sm svg { width:1.6rem; height:1.6rem; }
+  .actrow { display:flex; flex-direction:column; align-items:center; gap:.15rem; justify-content:center; }
   .mdot { width:.5rem; height:.5rem; border-radius:50%; background:var(--mut); opacity:.5; }
 
   #err { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
@@ -219,6 +221,7 @@ function cssVar(name){
 function icon(tip){
   var t = (tip || "").toLowerCase();
   if (t.indexOf("sala") === 0 || t.indexOf("sală") === 0) return "sala";
+  if (/^(ski|schi)/.test(t)) return "ski";
   if (t.indexOf("alerg") >= 0) return "alerg";
   if (t.indexOf("inot") >= 0 || t.indexOf("înot") >= 0) return "inot";
   if (t.indexOf("mers") >= 0 || t.indexOf("plimb") >= 0) return "mers";
@@ -228,6 +231,11 @@ var ACT_SVG = {
   /* Google Material Symbols (Apache 2.0), filled, 24x24 */
   inot: '<path d="M2 21v-2q.95 0 1.425-.5T5.3 18t1.925.5t1.425.5t1.425-.5T12 18t1.925.5t1.425.5t1.425-.5T18.7 18t1.875.5T22 19v2q-1.475 0-1.937-.5T18.7 20t-1.425.5t-1.925.5t-1.925-.5T12 20t-1.425.5t-1.925.5t-1.925-.5T5.3 20t-1.363.5T2 21m0-4.5v-2q.95 0 1.425-.5t1.875-.5t1.938.5t1.412.5q.9 0 1.425-.5T12 13.5t1.925.5t1.425.5t1.425-.5t1.925-.5t1.875.5t1.425.5v2q-1.475 0-1.937-.5t-1.363-.5t-1.388.5t-1.962.5q-1.425 0-1.937-.5T12 15.5q-.95 0-1.412.5t-1.938.5t-1.963-.5t-1.387-.5t-1.362.5T2 16.5m4.9-5.1l3.325-3.325l-1-1q-.825-.825-1.75-1.2T5.2 5.5V3q1.875 0 3.1.413T10.7 5l6.4 6.4q-.425.275-.825.438T15.35 12q-.9 0-1.425-.5T12 11t-1.925.5t-1.425.5q-.525 0-.925-.162T6.9 11.4m11.575-7.663q.725.738.725 1.763q0 1.05-.725 1.775T16.7 8t-1.775-.725T14.2 5.5q0-1.025.725-1.763T16.7 3t1.775.738"/>',
   sala: '<path d="M13.4 21.9 12 20.5l3.55-3.55-8.5-8.5L3.5 12l-1.4-1.4 1.4-1.45-1.4-1.4 2.1-2.1L2.8 4.2l1.4-1.4 1.45 1.4 2.1-2.1 1.4 1.4 1.45-1.4L12 3.5 8.45 7.05l8.5 8.5L20.5 12l1.4 1.4-1.4 1.45 1.4 1.4-2.1 2.1 1.4 1.45-1.4 1.4-1.45-1.4-2.1 2.1-1.4-1.4Z"/>',
+  /* ski: SVG stroke, același stil cu alergarea */
+  ski:'<circle cx="15.2" cy="4.2" r="2.1" fill="currentColor" stroke="none"/>'
+    + '<path d="M12.6 8.4L8 11.8L12.4 14.3L10.8 18.3M12.6 8.4L15 11.4L18.4 10.8"/>'
+    + '<path d="M18.4 10.8L20.2 18" stroke-width="1.5"/>'
+    + '<path d="M2.6 15.9L19.4 21.3Q21 21.7 21.8 20.5" stroke-width="2"/>',
   /* alergare: SVG stroke de la Claude (Sorin, 31 dec) */
   alerg:'<circle cx="15.6" cy="4" r="2.1" fill="currentColor" stroke="none"/>'
     + '<path d="M13.2 8.2L10.8 13.6L14.7 15.9L13.7 20.7M10.8 13.6L9 17.3L4.7 17.9M13.2 8.2L8.9 8.5L7 11.7M13.2 8.2L15.9 11.3L19.3 10.3"/>',
@@ -235,7 +243,7 @@ var ACT_SVG = {
   alt:  '<path d="M13 2.5 5 13.5h5L9.5 21.5 19 10h-5.5z"/>'
 };
 function actHtml(key, small){
-  var attrs = key === "alerg"
+  var attrs = (key === "alerg" || key === "ski")
     ? 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"'
     : 'fill="currentColor"';
   return '<span class="act' + (small ? " sm" : "") + '">'
@@ -301,14 +309,15 @@ function computeDashboard(dump, selStr){
   for (var i = 6; i >= 0; i--) {
     var day = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - i);
     var ds = dateStr(day);
-    var kgCarried = null;
-    weights.forEach(function(r){ if (r.data <= ds) kgCarried = r.greutate_kg; });
+    /* doar cântăririle reale: fără punct în zilele fără cântar */
+    var kgReal = null;
+    weights.forEach(function(r){ if (r.data === ds) kgReal = r.greutate_kg; });
     var row = rowByDay[ds] || {};
     serie7.push({
       data: ds,
       kcal: hasFood[ds] ? kcalDay[ds] : null,
       proteine: hasFood[ds] ? protDay[ds] : null,
-      kg: kgCarried,
+      kg: kgReal,
       ore_somn: (row.ore_somn != null) ? row.ore_somn : null,
       ora_culcare: row.ora_culcare || null,
       ora_trezire: row.ora_trezire || null,
@@ -434,8 +443,11 @@ function render(p){
   var byKey = {};
   (d.mese || []).forEach(function(m){ byKey[m.masa] = m; });
 
+  /* până la +50 kcal = la țintă, fără roșu */
+  var TOL_KCAL = 50;
+
   /* ===== TOP ===== */
-  el("remainval").className = over ? "over" : "";
+  el("remainval").className = kcal > tinta + TOL_KCAL ? "over" : "";
   el("remainval").textContent = over ? "+" + fmtInt(kcal - tinta) : fmtInt(tinta - kcal);
   el("remainlbl").textContent = over ? "kcal peste" : "kcal rămase";
   el("protval").className = prot >= tintaP ? "done" : "";
@@ -544,12 +556,12 @@ function render(p){
           return '<div class="cell"><div class="kchart"></div><div class="sub muted">—</div></div>';
         }
         var diff = Math.round(day.kcal - tinta);
-        var overD = diff > 0;
+        var overD = diff > TOL_KCAL, up = diff > 0;
         var bh = Math.max(0.14, Math.min(1, Math.abs(diff)/maxDelta) * 1.42);
         return '<div class="cell"><div class="kchart"><div class="kbar '
-          + (overD ? "over" : "under") + '" style="height:' + bh.toFixed(2) + 'rem"></div></div>'
+          + (up ? "over" : "under") + (up && !overD ? " ok" : "") + '" style="height:' + bh.toFixed(2) + 'rem"></div></div>'
           + '<div class="sub ' + (overD ? "red" : "grn") + '">'
-          + (diff > 0 ? "+" : "−") + fmtInt(Math.abs(diff)) + '</div></div>';
+          + (diff > 0 ? "+" : diff < 0 ? "−" : "") + fmtInt(Math.abs(diff)) + '</div></div>';
       }).join("");
 
   /* protein pills toward dashed target; deeper green when closer */
@@ -608,29 +620,33 @@ if (!window.KG) {
     dump: {
       azi:"2026-12-30", tinta_kcal:1770, tinta_prot:200,
       generat_la:"2026-12-30T17:14:00Z",
+      /* date inventate, doar pentru previzualizare */
       mese:[
-        {data:"2026-12-24",masa:"pranz",calorii_kcal:1910,proteine_g:140},
-        {data:"2026-12-25",masa:"pranz",calorii_kcal:2274,proteine_g:162},
-        {data:"2026-12-26",masa:"pranz",calorii_kcal:2096,proteine_g:135},
-        {data:"2026-12-27",masa:"pranz",calorii_kcal:2399,proteine_g:179},
-        {data:"2026-12-28",masa:"pranz",calorii_kcal:1639,proteine_g:125},
-        {data:"2026-12-29",masa:"pranz",calorii_kcal:1932,proteine_g:147},
-        {data:"2026-12-30",masa:"mic_dejun",calorii_kcal:400,proteine_g:35},
-        {data:"2026-12-30",masa:"pranz",calorii_kcal:813,proteine_g:70},
-        {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:253,proteine_g:34},
-        {data:"2026-12-30",masa:"cina",calorii_kcal:272,proteine_g:45}],
+        {data:"2026-12-24",masa:"pranz",calorii_kcal:1850,proteine_g:150},
+        {data:"2026-12-25",masa:"pranz",calorii_kcal:2200,proteine_g:120},
+        {data:"2026-12-26",masa:"pranz",calorii_kcal:1700,proteine_g:165},
+        {data:"2026-12-27",masa:"pranz",calorii_kcal:1960,proteine_g:140},
+        {data:"2026-12-28",masa:"pranz",calorii_kcal:1610,proteine_g:175},
+        {data:"2026-12-29",masa:"pranz",calorii_kcal:1800,proteine_g:200},
+        {data:"2026-12-30",masa:"mic_dejun",calorii_kcal:350,proteine_g:40},
+        {data:"2026-12-30",masa:"pranz",calorii_kcal:700,proteine_g:60},
+        {data:"2026-12-30",masa:"gustare_pranz",calorii_kcal:200,proteine_g:25},
+        {data:"2026-12-30",masa:"cina",calorii_kcal:400,proteine_g:45}],
       greutate:[
-        {data:"2026-11-29",greutate_kg:102.3,ore_somn:7},
-        {data:"2026-12-24",greutate_kg:99.1,ore_somn:7,ora_culcare:"00:30",ora_trezire:"07:30"},
-        {data:"2026-12-25",greutate_kg:99.4,ore_somn:7,ora_culcare:"01:00",ora_trezire:"08:00"},
-        {data:"2026-12-26",greutate_kg:99.9,ore_somn:8.5,ora_culcare:"23:00",ora_trezire:"07:30"},
-        {data:"2026-12-27",greutate_kg:100.1,ore_somn:8,ora_culcare:"23:30",ora_trezire:"07:30"},
-        {data:"2026-12-28",greutate_kg:99.8,ore_somn:9,ora_culcare:"22:45",ora_trezire:"07:45"},
-        {data:"2026-12-29",greutate_kg:99.8,ore_somn:7,ora_culcare:"00:15",ora_trezire:"07:15"},
-        {data:"2026-12-30",greutate_kg:null,ore_somn:9,ora_culcare:"00:00",ora_trezire:"09:00"}],
+        {data:"2026-11-29",greutate_kg:82,ore_somn:7},
+        {data:"2026-12-24",greutate_kg:80.6,ore_somn:7.5,ora_culcare:"23:30",ora_trezire:"07:00"},
+        {data:"2026-12-25",greutate_kg:80.9,ore_somn:7.5,ora_culcare:"00:30",ora_trezire:"08:00"},
+        {data:"2026-12-26",greutate_kg:80.4,ore_somn:8,ora_culcare:"23:00",ora_trezire:"07:00"},
+        {data:"2026-12-27",greutate_kg:80.2,ore_somn:8,ora_culcare:"22:45",ora_trezire:"06:45"},
+        {data:"2026-12-28",greutate_kg:80.0,ore_somn:8.5,ora_culcare:"23:15",ora_trezire:"07:45"},
+        {data:"2026-12-29",greutate_kg:79.8,ore_somn:7,ora_culcare:"00:00",ora_trezire:"07:00"},
+        {data:"2026-12-30",greutate_kg:null,ore_somn:8,ora_culcare:"23:30",ora_trezire:"07:30"}],
       activitati:[
+        {data:"2026-12-25",tip_activitate:"ski"},
         {data:"2026-12-26",tip_activitate:"inot"},
-        {data:"2026-12-27",tip_activitate:"sala - full"}]
+        {data:"2026-12-27",tip_activitate:"sala - full"},
+        {data:"2026-12-29",tip_activitate:"alergat"},
+        {data:"2026-12-29",tip_activitate:"ski"}]
     }
   });
 }
