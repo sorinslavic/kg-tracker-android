@@ -26,7 +26,7 @@ Pentru orice AI care modifică repo-ul. Detaliile tehnice (randare, zone de tap,
 
 1. Crește `versionCode` și `versionName` în `app/build.gradle.kts`.
 2. GitHub Actions (`.github/workflows/apk.yml`) rulează testele și build-ul la fiecare push care atinge aplicația.
-3. După merge în `main`, un tag `vX.Y` egal cu `versionName` publică APK-ul ca Release, iar aplicația îl găsește singură. Cere secretul `KEYSTORE_BASE64`; cheia nu se pune niciodată în repo.
+3. După merge în `main`, APK-ul semnat cu cheia de până acum se publică drept Release `vX.Y`, cu fișierul `KG-Tracker.apk`, iar aplicația îl găsește singură. Îl face Muse local sau GitHub (Actions → APK → Run workflow), dacă există secretul `KEYSTORE_BASE64`. Cheia nu se pune niciodată în repo.
 
 ## Date și securitate
 

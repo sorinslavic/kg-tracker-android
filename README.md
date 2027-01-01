@@ -103,8 +103,8 @@ git-ului), ca versiunile noi să se instaleze peste cele vechi.
 
 ### Build pe GitHub
 
-`.github/workflows/apk.yml` face testele și build-ul la push. Un tag `vX.Y`
-publică APK-ul semnat ca Release. Secretul `KEYSTORE_BASE64` (Settings →
+`.github/workflows/apk.yml` face testele și build-ul la push. Opțional,
+pornit manual (Actions → APK → Run workflow), publică APK-ul semnat ca Release. Secretul `KEYSTORE_BASE64` (Settings →
 Secrets and variables → Actions) este `debug.keystore` codat base64:
 
 ```bash
