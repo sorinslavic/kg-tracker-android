@@ -32,6 +32,10 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile br
   doar HTML, fără SQL. Navigarea ‹ › e instantă din cache-ul local al
   dump-ului. Dacă `widget_dump` lipsește sau eșuează, aplicația cade pe
   vechiul `widget_dashboard` per zi — nimic nu se rupe.
+- Perioadă (v2.11): comutatorul 7 | 30 | tot din colțul tabelului. 30 de zile
+  ies din dump. „Tot” folosește `widget_istoric` (`sql/widget_istoric.sql`), un
+  rând pe zi de la start, ținut în cache și împrospătat la 12 ore sau la
+  fiecare refresh cât timp vederea e deschisă.
 - Calendar (v2.9): tap pe dată deschide în aplicație un calendar al lunii,
   cu kcal per zi și punct la zilele cu activitate, din dump-ul cache-uit
   (45 de zile înapoi). Tap pe zi → widgetul sare acolo, instant din cache.
@@ -59,8 +63,8 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile br
   dungă. Randările goale/solide sunt respinse, imaginea bună anterioară e
   păstrată.
 - Zonele de tap (fracțiuni din lățimea widgetului, rândul de header):
-  dată/calendar [0, .48), `‹` [.48, .61), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1]; restul
-  deschide aplicația. Definite în `TapZones.kt`, sincronizate cu grila
+  dată/calendar [0, .48), `‹` [.48, .61), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1];
+  comutatorul 7 | 30 | tot e în stânga, sub mese; restul deschide aplicația. Definite în `TapZones.kt`, sincronizate cu grila
   header-ului din HTML. **Lecție:** zonele de tap trebuie să fie clase
   suportate de RemoteViews (aici `TextView` gol) — un `View` simplu face
   launcherul să refuze tot widgetul („Couldn't add widget”).
@@ -96,6 +100,18 @@ export ANDROID_HOME=<android-sdk>
 APK-ul iese în `app/build/outputs/apk/debug/app-debug.apk`.
 Semnarea folosește un keystore local persistent (`debug.keystore`, în afara
 git-ului), ca versiunile noi să se instaleze peste cele vechi.
+
+### Build pe GitHub
+
+`.github/workflows/apk.yml` face testele și build-ul la push. Un tag `vX.Y`
+publică APK-ul semnat ca Release. Secretul `KEYSTORE_BASE64` (Settings →
+Secrets and variables → Actions) este `debug.keystore` codat base64:
+
+```bash
+base64 -w0 debug.keystore
+```
+
+Release-ul se oprește singur dacă semnătura diferă de a versiunii publicate.
 
 ## Instalare pe telefon
 

@@ -67,6 +67,23 @@
         <TextView android:id="@+id/zone_body"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="600" />
+            android:layout_weight="196" />
+        <!-- Comutatorul 7 | 30 | tot (v2.11). Fracțiile sunt în TapZones.kt. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="60"
+            android:orientation="horizontal">
+            <TextView android:id="@+id/zone_range"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="25" />
+            <TextView android:id="@+id/zone_body_mid"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="75" />
+        </LinearLayout>
+        <TextView android:id="@+id/zone_body_low"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="344" />
     </LinearLayout>
 </FrameLayout>

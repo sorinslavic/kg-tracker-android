@@ -36,6 +36,10 @@ fun parseDump(json: String): JSONObject? {
     return o
 }
 
+/** Răspuns valid de la `widget_istoric`: are lista `zile`. */
+fun isIstoric(json: String): Boolean =
+    runCatching { JSONObject(json.trim()).optJSONArray("zile") != null }.getOrDefault(false)
+
 private fun JSONObject.doubleOrNull(name: String): Double? =
     if (isNull(name)) null else optDouble(name).takeUnless { it.isNaN() }
 

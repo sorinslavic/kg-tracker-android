@@ -23,6 +23,8 @@ fun buildRenderPayload(
     stale: Boolean,
     error: String?,
     dumpJson: String? = null,
+    range: String? = null,
+    istoricJson: String? = null,
 ): String {
     fun parse(json: String?): JSONObject? = json
         ?.takeIf { it.isNotBlank() && it.trim() != "null" }
@@ -36,5 +38,8 @@ fun buildRenderPayload(
         .put("error", error ?: JSONObject.NULL)
         .put("dashboard", parse(dashboardJson) ?: JSONObject.NULL)
         .put("dump", parse(dumpJson) ?: JSONObject.NULL)
+        // v2.11: perioada tabelului ("7" / "30" / "tot") și istoricul pentru „tot”.
+        .put("range", range ?: JSONObject.NULL)
+        .put("istoric", parse(istoricJson) ?: JSONObject.NULL)
         .toString()
 }

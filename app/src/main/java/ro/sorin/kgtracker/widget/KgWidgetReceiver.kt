@@ -22,6 +22,7 @@ class KgWidgetReceiver : AppWidgetProvider() {
         const val ACTION_PREV = "ro.sorin.kgtracker.PREV"
         const val ACTION_NEXT = "ro.sorin.kgtracker.NEXT"
         const val ACTION_REFRESH = "ro.sorin.kgtracker.REFRESH"
+        const val ACTION_RANGE = "ro.sorin.kgtracker.RANGE"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 
@@ -70,7 +71,7 @@ class KgWidgetReceiver : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action ?: return
-        if (action != ACTION_PREV && action != ACTION_NEXT && action != ACTION_REFRESH) return
+        if (action !in setOf(ACTION_PREV, ACTION_NEXT, ACTION_REFRESH, ACTION_RANGE)) return
         val pending = goAsync()
         scope.launch {
             try {
@@ -78,6 +79,7 @@ class KgWidgetReceiver : AppWidgetProvider() {
                     ACTION_PREV -> Refresher.navigate(context, forward = false)
                     ACTION_NEXT -> Refresher.navigate(context, forward = true)
                     ACTION_REFRESH -> Refresher.manualRefresh(context)
+                    ACTION_RANGE -> Refresher.cycleRange(context)
                 }
             } finally {
                 pending.finish()

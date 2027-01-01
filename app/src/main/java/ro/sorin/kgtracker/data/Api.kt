@@ -79,6 +79,16 @@ object Api {
         }
 
     /**
+     * v2.11: istoricul complet, un rând pe zi, pentru vederea „tot”.
+     * null la orice eroare (și cât timp funcția nu există în Supabase):
+     * pagina arată atunci doar cele 45 de zile din dump.
+     * Blocking — background thread.
+     */
+    fun fetchIstoric(context: Context): String? =
+        (rpc(context, "widget_istoric", JSONObject()) as? Rpc.Body)
+            ?.text?.takeIf { isIstoric(it) }
+
+    /**
      * Fallback path: per-day summary computed in SQL. Used while
      * widget_dump does not exist yet, or if it fails for any reason.
      * Blocking — background thread.

@@ -75,8 +75,10 @@ object Refresher {
     private val generation = AtomicInteger(0)
     private val loadingGeneration = AtomicInteger(0)
 
+    private const val ISTORIC_MAX_AGE_MS = 12L * 60 * 60 * 1000
+
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 29
+    private const val LAYOUT_VERSION = 30
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -152,6 +154,9 @@ object Refresher {
             stale = Prefs.isStale(context) && json != null,
             error = err,
             dumpJson = if (dump != null) dumpJson else null,
+            range = ViewRange.fromKey(Prefs.viewRange(context)).key,
+            istoricJson = if (ViewRange.fromKey(Prefs.viewRange(context)) == ViewRange.ALL)
+                Prefs.cachedIstoric(context) else null,
         )
     }
 
@@ -424,6 +429,8 @@ object Refresher {
             R.id.zone_next, actionIntent(context, KgWidgetReceiver.ACTION_NEXT, widgetId))
         views.setOnClickPendingIntent(
             R.id.zone_refresh, actionIntent(context, KgWidgetReceiver.ACTION_REFRESH, widgetId))
+        views.setOnClickPendingIntent(
+            R.id.zone_range, actionIntent(context, KgWidgetReceiver.ACTION_RANGE, widgetId))
         val claude = Intent(Intent.ACTION_VIEW, Uri.parse(Prefs.claudeUrl(context)))
         views.setOnClickPendingIntent(
             R.id.zone_claude,
@@ -436,7 +443,8 @@ object Refresher {
             context, widgetId * 10 + 5, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        views.setOnClickPendingIntent(R.id.zone_body, openPi)
+        for (zone in intArrayOf(R.id.zone_body, R.id.zone_body_mid, R.id.zone_body_low))
+            views.setOnClickPendingIntent(zone, openPi)
         // Date tap opens the calendar day picker (v2.9).
         val calendarIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_OPEN_CALENDAR, true)
@@ -471,6 +479,7 @@ object Refresher {
             val ok = when (dumpResult) {
                 is DumpResult.Ok -> {
                     Prefs.saveDump(context, dumpResult.json)
+                    refreshIstoric(context)
                     true
                 }
                 is DumpResult.Err -> {
@@ -555,6 +564,32 @@ object Refresher {
             renderAll(context, loading = true, source = "calendar", loadingGen = gen)
         }
         refresh(context, date, source = "calendar")
+    }
+
+    /**
+     * Istoricul se ia doar când e nevoie: în vederea „tot” la fiecare refresh,
+     * altfel o dată la 12 ore, ca prima trecere pe „tot” să fie instantă.
+     * Zilele recente vin oricum din dump, deci un istoric mai vechi nu greșește.
+     */
+    private suspend fun refreshIstoric(context: Context) {
+        val all = ViewRange.fromKey(Prefs.viewRange(context)) == ViewRange.ALL
+        val age = System.currentTimeMillis() - Prefs.istoricSavedAt(context)
+        if (!all && Prefs.cachedIstoric(context) != null && age in 0..ISTORIC_MAX_AGE_MS) return
+        withContext(Dispatchers.IO) { Api.fetchIstoric(context) }
+            ?.let { Prefs.saveIstoric(context, it) }
+    }
+
+    /**
+     * Tap pe comutatorul 7 | 30 | tot: redesenează imediat din cache.
+     * Merge la rețea doar dacă lipsește ceva pentru vederea cerută.
+     */
+    suspend fun cycleRange(context: Context) {
+        val next = ViewRange.fromKey(Prefs.viewRange(context)).next()
+        Prefs.setViewRange(context, next.key)
+        renderAll(context, loading = false, source = "range")
+        val missing = Prefs.cachedDump(context) == null ||
+            (next == ViewRange.ALL && Prefs.cachedIstoric(context) == null)
+        if (missing) refresh(context, Prefs.selectedDate(context), source = "range")
     }
 
     /** ↻ tap: instant loading feedback, then fetch the shown day. */

@@ -15,10 +15,12 @@ import ro.sorin.kgtracker.data.Update
 import ro.sorin.kgtracker.data.chartFractions
 import ro.sorin.kgtracker.widget.Nav
 import ro.sorin.kgtracker.widget.TapZones
+import ro.sorin.kgtracker.widget.ViewRange
 import ro.sorin.kgtracker.widget.HtmlSource
 import ro.sorin.kgtracker.widget.BitmapBudget
 import ro.sorin.kgtracker.widget.RenderCheck
 import ro.sorin.kgtracker.data.buildRenderPayload
+import ro.sorin.kgtracker.data.isIstoric
 import org.json.JSONObject
 import java.time.LocalDate
 import ro.sorin.kgtracker.data.parseDashboard
@@ -138,6 +140,33 @@ class DataTest {
         // Below the header everything is body, even under the buttons.
         assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.05f, 0.5f))
         assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.95f, 0.99f))
+        // Comutatorul 7 | 30 | tot: colțul din stânga sus al tabelului.
+        assertEquals(TapZones.Zone.RANGE, TapZones.zoneAt(0.10f, 0.42f))
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.40f, 0.42f))
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.10f, 0.30f))
+    }
+
+    @Test fun viewRangeCycles() {
+        assertEquals(ViewRange.MONTH, ViewRange.WEEK.next())
+        assertEquals(ViewRange.ALL, ViewRange.MONTH.next())
+        assertEquals(ViewRange.WEEK, ViewRange.ALL.next())
+        assertEquals(ViewRange.WEEK, ViewRange.fromKey(null))
+        assertEquals(ViewRange.WEEK, ViewRange.fromKey("altceva"))
+        assertEquals(ViewRange.ALL, ViewRange.fromKey("tot"))
+    }
+
+    @Test fun renderPayloadCarriesRangeAndIstoric() {
+        val day = LocalDate.of(2026, 12, 29)
+        val ist = "{\"tinta_kg\":75,\"zile\":[{\"data\":\"2026-12-28\",\"kg\":80.0}]}"
+        val p = JSONObject(buildRenderPayload(
+            null, day, day, darkTheme = true, loading = false, stale = false, error = null,
+            dumpJson = dumpSample, range = "tot", istoricJson = ist,
+        ))
+        assertEquals("tot", p.getString("range"))
+        assertEquals(1, p.getJSONObject("istoric").getJSONArray("zile").length())
+        assertTrue(isIstoric(ist))
+        assertTrue(!isIstoric("null"))
+        assertTrue(!isIstoric("{\"code\":\"PGRST202\"}"))
     }
 
     @Test fun renderPayload() {

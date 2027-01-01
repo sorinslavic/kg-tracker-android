@@ -16,11 +16,20 @@ object TapZones {
     const val REFRESH_END = 0.87f
     // Claude: [0.87, 1.0]
 
-    enum class Zone { PREV, DATE, NEXT, REFRESH, CLAUDE, BODY }
+    // Comutatorul 7 | 30 | tot (v2.11): colțul din stânga sus al tabelului, cu
+    // margine generoasă pentru deget. Sincron cu rândul de mijloc din widget_layout.xml.
+    const val RANGE_TOP = (42f + 196f) / 642f
+    const val RANGE_BOTTOM = (42f + 196f + 60f) / 642f
+    const val RANGE_END = 0.25f
+
+    enum class Zone { PREV, DATE, NEXT, REFRESH, CLAUDE, RANGE, BODY }
 
     /** Which zone a tap at ([xFraction], [yFraction]) falls into. */
     fun zoneAt(xFraction: Float, yFraction: Float): Zone {
-        if (yFraction >= HEADER_FRACTION) return Zone.BODY
+        if (yFraction >= HEADER_FRACTION) {
+            val inRange = yFraction >= RANGE_TOP && yFraction < RANGE_BOTTOM && xFraction < RANGE_END
+            return if (inRange) Zone.RANGE else Zone.BODY
+        }
         return when {
             // Date area opens the calendar day picker (v2.9).
             xFraction < DATE_END -> Zone.DATE

@@ -123,6 +123,18 @@
   .pchart { width:100%; height:3rem; display:flex; align-items:flex-end; justify-content:center; }
   .pbar { width:1.18rem; min-height:.35rem; }
 
+  /* comutator 7 | 30 | tot, în colțul tabelului; zona de tap e în TapZones.kt */
+  #dayhead { min-height:1.95rem; }
+  #range { position:absolute; left:0; top:50%; transform:translateY(-50%); height:1.65rem; width:5.3rem;
+           display:flex; border:1px solid var(--track); overflow:hidden; z-index:3; background:var(--card); }
+  #range span { flex:1; display:flex; align-items:center; justify-content:center;
+                font-size:.9rem; font-weight:800; color:var(--mut); }
+  #range span.on { background:var(--txt); color:var(--card); }
+  /* vederile lungi: un singur grafic pe toată lățimea zilelor */
+  .lchart { grid-column:2 / 9; align-self:stretch; min-height:0; position:relative; }
+  .lchart svg { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .rlbl .avg { display:block; font-size:.88rem; font-weight:600; color:var(--mut); margin-top:.2rem; white-space:nowrap; }
+
   /* sleep clock faces */
   .clock { width:2.75rem; height:2.75rem; max-width:100%; display:block; }
 
@@ -433,6 +445,229 @@ function clockSvg(day){
   }
   return s + '</svg>';
 }
+/* ===== VEDERILE LUNGI: 30 de zile și tot ===== */
+var ISO_DAY = 86400000;
+function dayNum(s){ var p = s.split("-"); return Math.round(Date.UTC(+p[0], +p[1]-1, +p[2]) / ISO_DAY); }
+function numDay(n){ return new Date(n * ISO_DAY).toISOString().slice(0,10); }
+/* minute de la 18:00, ca seara și dimineața să fie pe aceeași axă */
+function eveMin(s){ var m = parseClock(s); return m == null ? null : (m - 1080 + 1440) % 1440; }
+
+/* Zi -> valori. Istoricul (widget_istoric) e baza, dump-ul de 45 de zile e mai proaspăt și are prioritate. */
+function dailyMap(dump, ist){
+  var by = {};
+  ((ist && ist.zile) || []).forEach(function(z){
+    by[z.data] = { kg:z.kg, culcare:z.culcare, trezire:z.trezire, somn:sleepHours(z.somn),
+                   kcal:z.kcal, prot:z.prot, act:(z.act || []).slice() };
+  });
+  var fresh = {};
+  function at(d){
+    if (!fresh[d]) fresh[d] = { kg:null, culcare:null, trezire:null, somn:null, kcal:null, prot:null, act:[] };
+    return fresh[d];
+  }
+  (dump.mese || []).forEach(function(r){
+    var o = at(r.data); o.kcal = (o.kcal || 0) + (r.calorii_kcal || 0); o.prot = (o.prot || 0) + (r.proteine_g || 0);
+  });
+  (dump.greutate || []).forEach(function(r){
+    var o = at(r.data);
+    if (r.greutate_kg != null) o.kg = r.greutate_kg;
+    o.culcare = r.ora_culcare || null; o.trezire = r.ora_trezire || null; o.somn = sleepHours(r.ore_somn);
+  });
+  (dump.activitati || []).forEach(function(r){ at(r.data).act.push(r.tip_activitate); });
+  Object.keys(fresh).forEach(function(d){ by[d] = fresh[d]; });
+  return by;
+}
+
+/* Coloanele graficului: 30 de zile, sau grupe de 7 zile (14 după un an) care se termină în ziua aleasă. */
+function longSeries(range, dump, ist, selStr, todayStr){
+  var by = dailyMap(dump, ist), end = dayNum(selStr);
+  var days = Object.keys(by).filter(function(d){ return dayNum(d) <= end; }).sort();
+  var first = range === "30" || !days.length ? end - 29 : dayNum(days[0]);
+  var total = end - first + 1, step = range === "30" ? 1 : (total > 371 ? 14 : 7);
+  var n = Math.ceil(total / step), cols = [];
+  function mean(a){ return a.length ? a.reduce(function(x,y){ return x + y; }, 0) / a.length : null; }
+  function agg(from, to){
+    var v = { kg:[], c:[], t:[], somn:[], kcal:[], prot:[] }, act = {}, actDays = 0;
+    for (var i = from; i <= to; i++) {
+      var ds = numDay(i), o = by[ds]; if (!o) continue;
+      if (o.kg != null) v.kg.push(o.kg);
+      var c = eveMin(o.culcare), t = eveMin(o.trezire);
+      if (c != null && t != null && t > c) { v.c.push(c); v.t.push(t); }
+      if (o.somn != null) v.somn.push(o.somn);
+      /* ziua de azi nu e terminată: se vede ca bară, dar nu strică mediile */
+      if (o.kcal != null && (ds !== todayStr || from === to)) { v.kcal.push(o.kcal); v.prot.push(o.prot || 0); }
+      var seen = {};
+      o.act.forEach(function(a){ seen[icon(a)] = 1; });
+      var ks = Object.keys(seen); if (ks.length) actDays++;
+      ks.forEach(function(k){ act[k] = (act[k] || 0) + 1; });
+    }
+    return { from:from, to:to, kg:mean(v.kg), c:mean(v.c), t:mean(v.t), somn:mean(v.somn),
+             kcal:mean(v.kcal), prot:mean(v.prot), act:act, actDays:actDays };
+  }
+  for (var k = n - 1; k >= 0; k--) cols.push(agg(Math.max(first, end - (k+1)*step + 1), end - k*step));
+  /* greutatea: coloana fără cântar ține ultima valoare cunoscută */
+  var last = null;
+  days.forEach(function(d){ if (dayNum(d) < first && by[d].kg != null) last = by[d].kg; });
+  cols.forEach(function(c){ c.est = c.kg == null; if (c.est) c.kg = last; else last = c.kg; });
+  var lastDone = selStr === todayStr && end > first ? end - 1 : end;
+  var whole = agg(first, end), done = agg(first, lastDone);
+  whole.kcal = done.kcal; whole.prot = done.prot;
+  return { cols:cols, all:whole, step:step };
+}
+
+function renderLong(range, d, L, tinta, tintaP, tol){
+  var C = L.cols, n = C.length, v = cssVar;
+  var txt = v("--txt"), mut = v("--mut"), bun = v("--bun"), rau = v("--rau"), card = v("--card");
+  el("band").style.display = "none";
+  function lbl(key, t){ return '<div class="rlbl">' + rowIcon(key) + (t ? '<span class="avg">' + t + '</span>' : '') + '</div>'; }
+  var ch = '<div class="lchart"></div>';
+  el("dayhead").innerHTML = "<div></div>" + ch;
+  var kd = parseDate(d.kg_data), FD = ["duminică","luni","marți","miercuri","joi","vineri","sâmbătă"];
+  el("rowkg").innerHTML = '<div class="rlbl"><span id="kgval">' + fmtKg(d.kg) + '</span><small>kg'
+    + (kd ? ", " + FD[kd.getDay()] : "") + '</small></div>' + ch;
+  var A = L.all;
+  el("rowkcal").innerHTML = lbl("kcal", A.kcal == null ? "" : "ø " + fmtInt(A.kcal)) + ch;
+  el("rowprot").innerHTML = lbl("prot", A.prot == null ? "" : "ø " + fmtInt(A.prot) + " g") + ch;
+  el("rowsomn").innerHTML = lbl("somn", A.somn == null ? "" : "ø " + A.somn.toFixed(1).replace(".", ",") + " h") + ch;
+  el("rowact").innerHTML = lbl("act", A.actDays + (A.actDays === 1 ? " zi" : " zile")) + ch;
+
+  /* unitatea u = 0,1rem: textul și grosimile au aceeași mărime ca în restul paginii */
+  var rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 10;
+  function draw(id, fn){
+    var box = el(id).querySelector(".lchart"), b = box.getBoundingClientRect();
+    var W = Math.max(1, b.width / rem * 10), H = Math.max(1, b.height / rem * 10);
+    box.innerHTML = '<svg viewBox="0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1) + '" style="overflow:visible">' + fn(W, H, W / n) + '</svg>';
+  }
+  function f(x){ return x.toFixed(1); }
+  function rect(x, y, w, h, fill, extra){
+    return '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(w) + '" height="' + f(Math.max(0, h)) + '" style="fill:' + fill + '"' + (extra || "") + '/>';
+  }
+  function text(x, y, s, size, fill, anchor, w){
+    return '<text x="' + f(x) + '" y="' + f(y) + '" font-size="' + size + '" font-weight="' + (w || 700) + '" fill="' + fill
+      + '" text-anchor="' + (anchor || "start") + '">' + s + '</text>';
+  }
+  function line(x1, x2, y, col, w, dash, op){
+    return '<line x1="' + f(x1) + '" x2="' + f(x2) + '" y1="' + f(y) + '" y2="' + f(y) + '" stroke="' + col + '" stroke-width="' + w + '"'
+      + (dash ? ' stroke-dasharray="' + dash + '"' : "") + (op ? ' opacity="' + op + '"' : "") + '/>';
+  }
+
+  draw("dayhead", function(W, H, s){
+    var out = "", y = H / 2 + 3.8, i, dd;
+    if (range === "30") {
+      for (i = n - 1; i >= 0; i -= 7) {
+        if (s * (i + .5) < 24) break;
+        dd = parseDate(numDay(C[i].to));
+        out += text(i === n-1 ? W : s * (i + .5), y, dd.getDate() + " " + MONTHS[dd.getMonth()], 10.2, i === n-1 ? txt : mut, i === n-1 ? "end" : "middle", i === n-1 ? 900 : 700);
+      }
+      return out;
+    }
+    var prev = null, lastX = -99;
+    for (i = 0; i < n; i++) {
+      dd = parseDate(numDay(C[i].to));
+      var x = s * (i + .5), isNew = prev !== null && dd.getMonth() !== prev;
+      prev = dd.getMonth();
+      if (isNew && x >= 20 && x <= W - 9 && x - lastX >= 34) { out += text(x, y, MONTHS[prev], 10.2, mut, "middle"); lastX = x; }
+    }
+    return out;
+  });
+
+  draw("rowkg", function(W, H, s){
+    var P = C.map(function(c, i){ return { i:i, kg:c.kg, est:c.est }; }).filter(function(c){ return c.kg != null; });
+    if (!P.length) return "";
+    var goal = range === "30" ? null : d.tinta_kg, vals = P.map(function(c){ return c.kg; });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), bot = Math.min(lo, goal || lo);
+    var span = Math.max(hi - bot, 1), top = 6, h = H - 19;
+    if (goal) h = H - 13;
+    function y(k){ return top + (hi - k) / span * h; }
+    function x(i){ return s * (i + .5); }
+    var solid = "", dots = "", out = "";
+    for (var j = 1; j < P.length; j++) {
+      var seg = "M" + f(x(P[j-1].i)) + "," + f(y(P[j-1].kg)) + "L" + f(x(P[j].i)) + "," + f(y(P[j].kg));
+      if (P[j].est || P[j-1].est) dots += seg; else solid += seg;
+    }
+    if (goal) out += line(0, W, y(goal), bun, 1.2, "3 3") + text(0, y(goal) - 3, fmtKg(goal), 8.8, bun);
+    if (solid) out += '<path d="' + solid + '" fill="none" stroke="' + txt + '" stroke-width="2" stroke-linecap="round"/>';
+    if (dots) out += '<path d="' + dots + '" fill="none" stroke="' + txt + '" stroke-opacity=".6" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.5"/>';
+    var R = P.filter(function(c){ return !c.est; }), L1 = R[R.length-1], F = R[0];
+    if (L1) out += '<circle cx="' + f(x(L1.i)) + '" cy="' + f(y(L1.kg)) + '" r="3" fill="' + txt + '"/>';
+    if (F && R.length > 2) {
+      /* eticheta de start sub linie, minimul sub punctul lui */
+      var near = C.slice(F.i, F.i + Math.ceil(26 / s)).map(function(c){ return y(c.kg); });
+      out += text(0, Math.max.apply(null, near) + 10, fmtKg(Math.round(F.kg * 10) / 10), 8.8, mut);
+      var M = R.reduce(function(a, c){ return c.kg < a.kg ? c : a; }, F);
+      if (!goal && x(M.i) > 42) out += text(Math.min(x(M.i), W - 9), y(M.kg) + 10.5, fmtKg(Math.round(M.kg * 10) / 10), 8.8, bun, "middle");
+    }
+    return out;
+  });
+
+  draw("rowkcal", function(W, H, s){
+    var mid = H / 2, max = range === "30" ? 750 : 520, out = line(0, W, mid, mut, 1, "3 2.5", ".6");
+    C.forEach(function(c, i){
+      if (c.kcal == null) return;
+      var df = c.kcal - tinta, h = Math.max(1.5, Math.min(1, Math.abs(df) / max) * (H / 2 - 4));
+      out += rect(s * (i + .16), df > 0 ? mid - h : mid, s * .68, h, df > tol ? rau : bun);
+    });
+    return out;
+  });
+
+  draw("rowprot", function(W, H, s){
+    return C.map(function(c, i){
+      if (c.prot == null) return "";
+      var q = Math.min(1, c.prot / tintaP), h = q * (H - 10);
+      return rect(s * (i + .16), H - 5 - h, s * .68, h, protColor(q));
+    }).join("");
+  });
+
+  draw("rowsomn", function(W, H, s){
+    /* axa: 21:00 sus, 10:00 jos; banda gri = idealul 23:00-07:00 */
+    var A0 = 180, A1 = 960, top = 3, h = H - 6, i0 = IDEAL_START - 1080;
+    function y(m){ return top + (Math.max(A0, Math.min(A1, m)) - A0) / (A1 - A0) * h; }
+    var out = rect(0, y(i0), W, y(i0 + IDEAL_LEN) - y(i0), mut, ' opacity=".18"')
+      + text(-3, y(i0) + 4, "23", 7.8, mut, "end", 600) + text(-3, y(i0 + IDEAL_LEN) + 2, "07", 7.8, mut, "end", 600);
+    C.forEach(function(c, i){
+      if (c.c == null) return;
+      var ok = c.c <= i0 + IDEAL_TOL && c.t >= i0 + IDEAL_LEN - IDEAL_TOL;
+      out += rect(s * (i + .16), y(c.c), s * .68, y(c.t) - y(c.c), ok ? bun : v("--somn"));
+    });
+    return out;
+  });
+
+  draw("rowact", function(W, H, s){
+    /* sporturile din perioadă, cel mult 4 rânduri; mersul și restul doar dacă rămâne loc */
+    var rows = ["alerg","inot","sala","ski","mers","alt"].filter(function(k){
+      return C.some(function(c){ return c.act[k]; });
+    }).slice(0, 4);
+    var gap = Math.min(12.5, (H - 4) / Math.max(1, rows.length)), y0 = H / 2 - gap * (rows.length - 1) / 2, out = "";
+    var maxDays = L.step === 1 ? 1 : 3 * L.step / 7;
+    rows.forEach(function(k, j){
+      var y = y0 + j * gap, st = k === "alerg" || k === "ski";
+      out += line(0, W, y, v("--track"), 1);
+      out += '<svg x="-13.5" y="' + f(y - 5.2) + '" width="10.4" height="10.4" viewBox="0 0 24 24" style="color:' + mut + ';position:static" '
+        + (st ? 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"')
+        + '>' + ACT_SVG[k] + '</svg>';
+      C.forEach(function(c, i){
+        var q = c.act[k]; if (!q) return;
+        var h = L.step === 1 ? Math.min(s * .72, gap * .8) : gap * .8 * (.25 + .75 * Math.min(1, q / maxDays));
+        out += rect(s * (i + .14), y - h / 2, s * .72, h, v("--kg"));
+      });
+    });
+    return out;
+  });
+}
+
+/* stinsă spre fundal la jumătate din țintă (100 g), verde plin la țintă (200 g) */
+function protColor(ratio){
+  var mix = Math.round(20 + 80*Math.pow(Math.max(0, (ratio - 0.5) / 0.5), 1.6));
+  return "color-mix(in srgb, var(--bun) " + mix + "%, var(--card))";
+}
+
+/* range vine din aplicație ("7" / "30" / "tot"); un APK vechi nu-l trimite, deci rămâne vederea de 7 zile fără comutator */
+function drawRange(range){
+  if (!range) return;
+  var t = document.createElement("div"); t.id = "range";
+  t.innerHTML = ["7","30","tot"].map(function(k){ return '<span' + (k === range ? ' class="on"' : "") + '>' + k + '</span>'; }).join("");
+  el("dayhead").appendChild(t);
+}
+
 function render(p){
   document.body.className = (p.theme === "dark" ? "dark" : "light")
     + (p.loading ? " loading" : "") + (p.error ? " error" : "");
@@ -508,6 +743,15 @@ function render(p){
   el("mealbar").innerHTML = barHtml;
   el("mealcols").innerHTML = colsHtml;
 
+  var range = p.range === "30" || p.range === "tot" || p.range === "7" ? p.range : null;
+  if (range && range !== "7" && p.dump) {
+    d.tinta_kg = p.istoric && p.istoric.tinta_kg;
+    renderLong(range, d, longSeries(range, p.dump, p.istoric, p.selectedDate, p.today), tinta, tintaP, TOL_KCAL);
+    drawRange(range);
+    if (window.KG) KG.ready();
+    return;
+  }
+
   /* ===== 7-day series (fallback for old dashboard payload) ===== */
   var serie = d.serie_7;
   if (!serie) {
@@ -538,6 +782,7 @@ function render(p){
     return '<div class="dh' + (isT || i === 6 ? " today" : "") + '">'
       + (date ? DAYS[date.getDay()] : "") + '</div>';
   }).join("");
+  drawRange(range);
 
   /* weight trend across the 7 columns */
   var pts = serie.map(function(day, i){ return { i:i, kg:day.kg, est:!!day.kg_est }; })
@@ -608,17 +853,15 @@ function render(p){
           + (diff > 0 ? "+" : diff < 0 ? "−" : "") + fmtInt(Math.abs(diff)) + '</div></div>';
       }).join("");
 
-  /* bare de proteină: stinsă spre fundal la jumătate din țintă (100 g), verde plin la țintă (200 g) */
+  /* bare de proteină */
   el("rowprot").innerHTML = '<div class="rlbl">' + rowIcon("prot") + '</div>'
     + serie.map(function(day){
         if (day.proteine == null) {
           return '<div class="cell"><div class="pchart"></div><div class="sub muted">—</div></div>';
         }
         var ratio = Math.min(1, day.proteine / tintaP);
-        var mix = Math.round(20 + 80*Math.pow(Math.max(0, (ratio - 0.5) / 0.5), 1.6));
         return '<div class="cell"><div class="pchart"><div class="pbar" style="height:'
-          + (ratio*100).toFixed(0) + '%;background:color-mix(in srgb, var(--bun) '
-          + mix + '%, var(--card))"></div></div>'
+          + (ratio*100).toFixed(0) + '%;background:' + protColor(ratio) + '"></div></div>'
           + '<div class="sub' + (day.proteine >= tintaP ? " grn" : "") + '">'
           + fmtInt(day.proteine) + '</div></div>';
       }).join("");
@@ -652,6 +895,20 @@ function render(p){
   if (window.KG) KG.ready();
 }
 
+/* istoric inventat, doar pentru previzualizare */
+function demoIstoric(){
+  var z = [], end = dayNum("2026-12-30");
+  for (var i = 223; i >= 0; i--) {
+    var w = Math.sin(i * 1.7), q = Math.cos(i * 2.3), c = 1410 + Math.round(w * 50), t = 420 + Math.round(q * 40);
+    var hm = function(m){ m = (m + 1440) % 1440; return ("0" + Math.floor(m/60)).slice(-2) + ":" + ("0" + m%60).slice(-2); };
+    z.push({ data:numDay(end - i), kg:i % 9 === 4 ? null : Math.round((79.8 + i * .07 + w * .4) * 10) / 10,
+             culcare:hm(c), trezire:hm(t), somn:Math.round((t + 1440 - c) / 6) / 10,
+             kcal:Math.round(1750 + w * 380), prot:Math.round(185 - i * .4 + q * 25),
+             act:i % 5 === 0 ? ["alergat"] : i % 7 === 2 ? ["sala - full", "inot"] : [] });
+  }
+  return { tinta_kg:75, zile:z };
+}
+
 /* Demo data when opened in a browser directly (no app injection).
    Dump-shaped, exercises computeDashboard like the widget. */
 if (!window.KG) {
@@ -659,6 +916,9 @@ if (!window.KG) {
     theme: window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     selectedDate: "2026-12-30", today: "2026-12-30", loading: false, stale: false, error: null,
     dashboard: null,
+    /* previzualizare: index.html?v=7, ?v=30, ?v=tot */
+    range: (location.search.match(/v=(7|30|tot)/) || [])[1] || null,
+    istoric: demoIstoric(),
     dump: {
       azi:"2026-12-30", tinta_kcal:1770, tinta_prot:200,
       generat_la:"2026-12-30T17:14:00Z",

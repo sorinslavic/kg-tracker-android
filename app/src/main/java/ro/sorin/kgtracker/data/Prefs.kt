@@ -103,6 +103,21 @@ object Prefs {
             .apply()
     }
 
+    // --- v2.11: perioada tabelului (7 / 30 / tot) și istoricul pentru „tot” ---
+    fun viewRange(context: Context): String? = cache(context).getString("view_range", null)
+    fun setViewRange(context: Context, key: String) {
+        cache(context).edit().putString("view_range", key).apply()
+    }
+
+    fun cachedIstoric(context: Context): String? = cache(context).getString("istoric", null)
+    fun istoricSavedAt(context: Context): Long = cache(context).getLong("istoric_at", 0L)
+    fun saveIstoric(context: Context, json: String) {
+        cache(context).edit()
+            .putString("istoric", json)
+            .putLong("istoric_at", System.currentTimeMillis())
+            .apply()
+    }
+
     // --- loading flag (set the instant a nav/refresh tap lands) ---
     fun setLoading(context: Context, loading: Boolean) {
         cache(context).edit()
