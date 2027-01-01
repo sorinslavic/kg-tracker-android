@@ -41,15 +41,8 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile br
 - Design (în `docs/index.html`), matrice 7 zile:
   - Sus: kcal **rămase** mare (roșu „+X peste” la depășire), proteine
     „173 g din 200”, bară subțire segmentată pe mese + kcal per masă.
-  - Greutate: valoare + linie de trend lină peste cele 7 coloane.
-  - Calorii: linie punctată = ținta (1.770); bară roșie deasupra liniei la
-    depășire, verde dedesubt sub țintă, înălțime ∝ delta, delta semnat sub.
-  - Proteină: pill-uri verticale ∝ grame, nuanță de verde mai deschisă
-    departe de țintă, mai profundă aproape de 200 g (minim, niciodată roșu).
-  - Somn: față de ceas 12h per zi (ora 12 bold), arc hașurat pe intervalul
-    culcare→trezire — trece peste miezul nopții — durată în centru.
-  - Mișcare: pictograme SVG (alergare de la Claude; mers/înot/sală Material
-    Symbols), punct discret la zilele fără activitate.
+  - Rânduri cu pictograme, fără etichete text: greutate, calorii, proteină,
+    somn, mișcare. Regulile de design sunt în `CLAUDE.md`.
   - Teme pereche cu variabile CSS exacte: dark **4 Grafit**
     (`--bg #121212`, `--card #1d1d1f`, mese `#ffe08a/#ffb03a/#ff7a2f/#d0506a`,
     proteină `#e8e8ed`) și light **6 Zăpadă** (`--bg #edf2f9`, card alb,
