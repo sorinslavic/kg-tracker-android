@@ -11,3 +11,15 @@ captures/
 .externalNativeBuild/
 .cxx/
 .idea/
+
+# cache Gradle / Kotlin / Android facut local la build
+.gradle-home/
+.kotlin/
+.android/
+.cache/
+*.log
+*.tmp
+
+# sistem si editoare
+.DS_Store
+.vscode/
