@@ -78,7 +78,7 @@ object Refresher {
     private const val ISTORIC_MAX_AGE_MS = 12L * 60 * 60 * 1000
 
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 30
+    private const val LAYOUT_VERSION = 31
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -118,12 +118,32 @@ object Refresher {
     fun showPlaceholder(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         for (id in widgetIds(context)) {
-            if (Prefs.primedSlices(context, id) != null) continue
+            // Skip only if primed for the CURRENT layout version; an
+            // older priming (pre-update parcel) must re-prime (v2.12).
+            if (Prefs.primedSlices(context, id)?.endsWith(":$LAYOUT_VERSION") == true) continue
             runCatching {
                 manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
                     for (sid in sliceIds) setViewVisibility(sid, View.GONE)
                     setViewVisibility(R.id.widget_placeholder, View.VISIBLE)
                 })
+            }
+        }
+    }
+
+    /**
+     * v2.12: immediate tap feedback. Partial update showing the native
+     * indeterminate ProgressBar overlay; the launcher animates it, so
+     * Sorin sees the tap registered before any render/network. The
+     * final (non-loading) delivery hides it again in [deliverSliced].
+     */
+    fun showLoading(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        for (id in widgetIds(context)) {
+            runCatching {
+                manager.partiallyUpdateAppWidget(id,
+                    RemoteViews(context.packageName, R.layout.widget_layout).apply {
+                        setViewVisibility(R.id.zz_loading, View.VISIBLE)
+                    })
             }
         }
     }
@@ -235,7 +255,7 @@ object Refresher {
                 // Keep the previous picture, load bar on top.
                 if (loading && !hasData && previous != null) {
                     val report = deliverSliced(
-                        context, manager, id, withLoadBar(previous), plan)
+                        context, manager, id, withLoadBar(previous), plan, loading = true)
                     Prefs.setRenderStatus(context,
                         "$source · loading peste anterior · ${report.describe()}" +
                             " · widgeturi=${ids.size} id=$id")
@@ -260,7 +280,7 @@ object Refresher {
                             "REZERVĂ nativă · ${w}x$h · muchii=$edgesPct% · " +
                             "negru=${(result.blackRatio * 100).toInt()}% · ${result.error ?: ""}"
                 }
-                val report = deliverSliced(context, manager, id, bitmap, plan)
+                val report = deliverSliced(context, manager, id, bitmap, plan, loading = loading)
                 Prefs.setRenderStatus(context,
                     "$source · $what · ${report.describe()}" +
                         " · widgeturi=${ids.size} id=$id")
@@ -270,6 +290,8 @@ object Refresher {
                     val small = Bitmap.createScaledBitmap(bitmap, 449, 756, true)
                     runCatching {
                         manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
+                            setViewVisibility(R.id.zz_loading,
+                                if (loading) View.VISIBLE else View.GONE)
                             setViewVisibility(R.id.widget_placeholder, View.GONE)
                             setViewVisibility(R.id.slice_0, View.VISIBLE)
                             for (i in sliceIds.indices) {
@@ -331,6 +353,7 @@ object Refresher {
         widgetId: Int,
         bitmap: Bitmap,
         plan: BitmapBudget.Plan,
+        loading: Boolean = false,
     ): DeliveryReport {
         val n = plan.slices.coerceIn(1, sliceIds.size)
         val sliceH = bitmap.height / n
@@ -363,6 +386,8 @@ object Refresher {
             repeat(2) { attempt ->
                 val r = runCatching {
                     val partial = RemoteViews(context.packageName, R.layout.widget_layout).apply {
+                        setViewVisibility(R.id.zz_loading,
+                            if (loading) View.VISIBLE else View.GONE)
                         setViewVisibility(R.id.widget_placeholder, View.GONE)
                         setViewVisibility(sliceIds[i], View.VISIBLE)
                         sliceMargin(i, overlap)
@@ -387,6 +412,8 @@ object Refresher {
 
         val full = runCatching {
             manager.updateAppWidget(widgetId, buildRemoteViews(context, widgetId).apply {
+                setViewVisibility(R.id.zz_loading,
+                    if (loading) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.widget_placeholder, View.GONE)
                 setViewVisibility(R.id.slice_0, View.VISIBLE)
                 sliceMargin(0, overlap)
