@@ -40,6 +40,8 @@ fun buildRenderPayload(
         .put("dump", parse(dumpJson) ?: JSONObject.NULL)
         // v2.11: perioada tabelului ("7" / "30" / "tot") și istoricul pentru „tot”.
         .put("range", range ?: JSONObject.NULL)
+        // v2.15: bitmapul umple tot widgetul, pagina își pune singură marginea de jos.
+        .put("fullHeight", true)
         .put("istoric", parse(istoricJson) ?: JSONObject.NULL)
         .toString()
 }

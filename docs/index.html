@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KG Tracker</title>
-<!-- KG_HTML_VERSION=214
+<!-- KG_HTML_VERSION=215
   KG Tracker widget page. Hosted on GitHub Pages, rendered offscreen by the
   Android app into the home-screen widget bitmap. Edit + push = new layout,
   no APK reinstall. Contains NO credentials: the app injects data via
@@ -42,10 +42,12 @@
   body { font-family: Roboto, "Segoe UI", system-ui, sans-serif; width:100vw; height:100vh; overflow:hidden; }
   #root {
     width:100%; height:100%; display:grid;
-    grid-template-rows: 0.62fr 1.85fr 4.05fr;
-    gap:.45rem; padding:.5rem .65rem 0; border-radius:1.6rem; overflow:hidden; position:relative;
+    grid-template-rows: 3.9rem minmax(0,1.66fr) minmax(0,4.05fr);
+    gap:.5rem; padding:.65rem .65rem 0; border-radius:1.6rem; overflow:hidden; position:relative;
     background:var(--bg); color:var(--txt);
   }
+  /* APK 2.15+ umple tot widgetul; înainte rămânea o bandă goală sub pagină, care ținea loc de margine */
+  body.full #root { padding-bottom:.65rem; }
   .muted { color:var(--mut); }
   .grn { color:var(--bun); } .red { color:var(--rau); }
   .gry { opacity:.4; }
@@ -57,7 +59,7 @@
           font-size:1.7rem; font-weight:800;
           background:var(--card); border:2px solid var(--track); color:var(--txt); }
   .hbtn.off { opacity:.28; }
-  #datebox { padding-left:.2rem; min-width:0; }
+  #datebox { padding-left:.35rem; min-width:0; }
   #datelbl { font-size:1.18rem; font-weight:700; white-space:nowrap; }
   #ts { font-size:.92rem; color:var(--mut); white-space:nowrap; }
   #loadbar { position:absolute; top:0; left:0; height:.55rem; width:100%;
@@ -84,7 +86,7 @@
   .mcol.zero { opacity:.4; }
 
   /* ===== BOTTOM: 7-day matrix ===== */
-  #matrix { border-radius:1.35rem 1.35rem 0 0; padding:.7rem .65rem .35rem; min-height:0; overflow:hidden;
+  #matrix { border-radius:1.35rem; padding:.55rem .65rem .35rem; min-height:0; overflow:hidden;
             background:var(--card); border:2px solid var(--track);
             box-shadow:0 3px 12px color-mix(in srgb, var(--txt) 14%, transparent);
             position:relative; display:flex; flex-direction:column; }
@@ -125,15 +127,15 @@
   .pbar { width:1.18rem; min-height:.35rem; }
 
   /* comutator 7 | 30 | tot, în colțul tabelului; zona de tap e în TapZones.kt */
-  #dayhead { min-height:3.2rem; }
-  /* v2.12: ONE big toggle button (tap cycles 7 -> 30 -> tot), not 3 small ones */
+  #dayhead { min-height:2.5rem; }
+  /* un singur buton (tap: 7 -> 30 -> tot), cât coloana pictogramelor, ca să nu acopere zilele;
+     zona de tap e mult mai mare decât desenul (TapZones.kt) */
   #range { position:absolute; left:0; top:50%; transform:translateY(-50%);
-           height:3rem; min-width:7.8rem; padding:0 .9rem; border-radius:1.5rem;
-           display:flex; align-items:center; justify-content:center; gap:.45rem;
-           z-index:3; background:var(--txt); color:var(--card);
-           font-size:1.3rem; font-weight:900; white-space:nowrap;
-           box-shadow:0 2px 8px color-mix(in srgb, var(--txt) 30%, transparent); }
-  #range svg { width:1.75rem; height:1.75rem; flex:none; }
+           height:2.1rem; width:4.7rem; border-radius:1.05rem;
+           display:flex; align-items:center; justify-content:center; gap:.3rem;
+           z-index:3; background:var(--bg); color:var(--txt); border:2px solid var(--track);
+           font-size:1.15rem; font-weight:800; white-space:nowrap; }
+  #range svg { width:1.05rem; height:1.05rem; flex:none; color:var(--mut); }
   /* vederile lungi: un singur grafic pe toată lățimea zilelor */
   .lchart { grid-column:2 / 9; align-self:stretch; min-height:0; position:relative; }
   .lchart svg { position:absolute; inset:0; width:100%; height:100%; display:block; }
@@ -669,13 +671,13 @@ function drawRange(range){
   if (!range) return;
   var t = document.createElement("div"); t.id = "range";
   var lbl = range === "tot" ? "tot" : range + "d";
-  t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>' + lbl + '</span>';
+  t.innerHTML = '<span>' + lbl + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6-6l6 6M6 15l6 6l6-6"/></svg>';
   el("dayhead").appendChild(t);
 }
 
 function render(p){
   document.body.className = (p.theme === "dark" ? "dark" : "light")
-    + (p.loading ? " loading" : "") + (p.error ? " error" : "");
+    + (p.loading ? " loading" : "") + (p.error ? " error" : "") + (p.fullHeight ? " full" : "");
   el("err").textContent = p.error || "";
 
   var sel = parseDate(p.selectedDate), today = parseDate(p.today);

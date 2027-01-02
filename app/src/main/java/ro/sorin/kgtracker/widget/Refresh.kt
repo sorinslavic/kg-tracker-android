@@ -78,7 +78,7 @@ object Refresher {
     private const val ISTORIC_MAX_AGE_MS = 12L * 60 * 60 * 1000
 
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 33
+    private const val LAYOUT_VERSION = 34
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -301,6 +301,7 @@ object Refresher {
                             setLoadingOverlay(loading)
                             setViewVisibility(R.id.widget_placeholder, View.GONE)
                             setViewVisibility(R.id.slice_0, View.VISIBLE)
+                            slicesExtent(1, 0)
                             for (i in sliceIds.indices) {
                                 if (i > 0) setViewVisibility(sliceIds[i], View.GONE)
                                 sliceMargin(i, 0)
@@ -335,6 +336,22 @@ object Refresher {
             setViewLayoutMargin(
                 sliceIds[i], RemoteViews.MARGIN_TOP,
                 if (i == 0) 0f else -overlap.toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+        }
+    }
+
+    /**
+     * v2.15: LinearLayout nu recuperează marginile negative la împărțirea pe
+     * weight, deci feliile suprapuse lăsau (n-1)*overlap px goi jos și turteau
+     * imaginea. Containerul e mai înalt exact cu atât: V=(H+(n-1)*o)/n, iar
+     * ultima felie se termină în H.
+     */
+    private fun RemoteViews.slicesExtent(n: Int, overlap: Int) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            setViewLayoutMargin(
+                R.id.widget_slices, RemoteViews.MARGIN_BOTTOM,
+                -((n - 1) * overlap).toFloat(),
                 TypedValue.COMPLEX_UNIT_PX,
             )
         }
@@ -397,6 +414,7 @@ object Refresher {
                         setViewVisibility(R.id.widget_placeholder, View.GONE)
                         setViewVisibility(sliceIds[i], View.VISIBLE)
                         sliceMargin(i, overlap)
+                        slicesExtent(n, overlap)
                         setImageViewBitmap(sliceIds[i], slice(i))
                     }
                     manager.partiallyUpdateAppWidget(widgetId, partial)
@@ -422,6 +440,7 @@ object Refresher {
                 setViewVisibility(R.id.widget_placeholder, View.GONE)
                 setViewVisibility(R.id.slice_0, View.VISIBLE)
                 sliceMargin(0, overlap)
+                slicesExtent(n, overlap)
                 for (i in 1 until sliceIds.size) {
                     setViewVisibility(sliceIds[i], View.GONE)
                     // Margins for slices about to be partialled in, and

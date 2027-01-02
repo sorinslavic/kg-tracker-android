@@ -12,7 +12,7 @@ Pentru orice AI care modifică repo-ul. Detaliile tehnice (randare, zone de tap,
 
 - Două teme pereche: Grafit (dark) și Zăpadă (light). Culorile vin doar din variabilele CSS. Verifică ambele teme.
 - Tabelul are 5 rânduri: greutate, calorii, proteină, somn, mișcare. Nu mai încap rânduri; ce se adaugă înlocuiește ceva.
-- **Comutator 7 | 30 | tot**, în colțul din stânga sus al tabelului. Fiecare tap trece la următoarea vedere. Aplicația trimite `range`; fără el (APK sub 2.11) pagina arată 7 zile, fără comutator.
+- **Comutator 7d / 30d / tot**: un singur buton discret, cât coloana pictogramelor, în colțul din stânga sus al tabelului, fără să acopere zilele. Fiecare tap trece la următoarea vedere. Zona de tap (`TapZones.kt`) e mult mai mare decât desenul: butonul trebuie să rămână între 33% și 50% din înălțime. Aplicația trimite `range`; fără el (APK sub 2.11) pagina arată 7 zile, fără comutator.
 - **30:** o coloană pe zi, media perioadei în stânga, sub pictogramă. **Tot:** o coloană la 7 zile (14 după un an), cu medii și linia verde punctată la `tinta_kg`. Ziua de azi, neterminată, nu intră în medii.
 - În 30 și tot, somnul e o bară de la culcare la trezire peste banda gri 23:00–07:00, iar mișcarea are un rând pe sport.
 - Rândurile au **pictograme, fără etichete text**: flacără, pulpă de pui, lună, puls.
@@ -38,4 +38,5 @@ Pentru orice AI care modifică repo-ul. Detaliile tehnice (randare, zone de tap,
 
 1. Deschide `docs/index.html` în browser la 313×528, dark și light.
 2. Verifică vederile `?v=7`, `?v=30`, `?v=tot` și cazurile goale: zi fără mese, zi fără cântar, săptămână fără cântar, somn peste miezul nopții, două activități într-o zi.
-3. Actualizează fișierul ăsta dacă s-a schimbat o regulă.
+3. Crește `KG_HTML_VERSION` din `docs/index.html` la fiecare schimbare a paginii.
+4. Actualizează fișierul ăsta dacă s-a schimbat o regulă.
