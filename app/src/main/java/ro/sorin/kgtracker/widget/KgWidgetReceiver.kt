@@ -71,7 +71,23 @@ class KgWidgetReceiver : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action ?: return
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // APK just updated: old RemoteViews parcel + new resource IDs
+            // = dead/misrouted buttons until a full re-prime. Do it now.
+            Refresher.schedulePeriodic(context)
+            val pending = goAsync()
+            scope.launch {
+                try {
+                    Refresher.renderAll(context, loading = false, source = "update")
+                    Refresher.refresh(context, Prefs.selectedDate(context), source = "update")
+                } finally { pending.finish() }
+            }
+            return
+        }
         if (action !in setOf(ACTION_PREV, ACTION_NEXT, ACTION_REFRESH, ACTION_RANGE)) return
+        // Instant, synchronous tap feedback BEFORE any coroutine/render:
+        // animated indeterminate bar over the current picture.
+        Refresher.showLoading(context)
         val pending = goAsync()
         scope.launch {
             try {

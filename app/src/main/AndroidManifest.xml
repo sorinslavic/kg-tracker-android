@@ -37,6 +37,11 @@
                 <action android:name="ro.sorin.kgtracker.PREV" />
                 <action android:name="ro.sorin.kgtracker.NEXT" />
                 <action android:name="ro.sorin.kgtracker.REFRESH" />
+                <action android:name="ro.sorin.kgtracker.RANGE" />
+                <!-- v2.12: after an APK update the launcher re-inflates the
+                     OLD RemoteViews parcel against NEW resource IDs, so tap
+                     intents land on wrong views. Re-prime immediately. -->
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

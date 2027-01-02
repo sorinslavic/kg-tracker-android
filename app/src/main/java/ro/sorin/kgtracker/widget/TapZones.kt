@@ -18,9 +18,9 @@ object TapZones {
 
     // Comutatorul 7 | 30 | tot (v2.11): colțul din stânga sus al tabelului, cu
     // margine generoasă pentru deget. Sincron cu rândul de mijloc din widget_layout.xml.
-    const val RANGE_TOP = (42f + 196f) / 642f
-    const val RANGE_BOTTOM = (42f + 196f + 60f) / 642f
-    const val RANGE_END = 0.25f
+    const val RANGE_TOP = (42f + 184f) / 642f
+    const val RANGE_BOTTOM = (42f + 184f + 84f) / 642f
+    const val RANGE_END = 0.32f
 
     enum class Zone { PREV, DATE, NEXT, REFRESH, CLAUDE, RANGE, BODY }
 
