@@ -22,18 +22,34 @@ object HtmlSource {
 
     private fun cacheFile(context: Context) = File(context.filesDir, CACHE_FILE)
 
-    /** Best locally available copy, no network. Never null in practice. */
+    /** KG_HTML_VERSION marker in docs/index.html; 0 when absent (old page). */
+    fun htmlVersion(html: String): Int =
+        Regex("KG_HTML_VERSION=(\\d+)").find(html)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    fun clearCache(context: Context) {
+        runCatching { cacheFile(context).delete() }
+    }
+
+    /**
+     * Best locally available copy, no network. Never null in practice.
+     * v2.14: a stale cached page must NOT override a newer bundled page
+     * (after an APK update the cache could predate features like the
+     * 7d/30d/tot range, so taps cycled state the page ignored).
+     * Newer KG_HTML_VERSION wins; ties go to the cached (Pages) copy.
+     */
     fun local(context: Context): String {
-        runCatching {
+        val cached = runCatching {
             val f = cacheFile(context)
-            if (f.exists()) {
-                val html = f.readText()
-                if (looksValid(html)) return html
-            }
-        }
-        return runCatching {
+            if (f.exists()) f.readText().takeIf { looksValid(it) } else null
+        }.getOrNull()
+        val bundled = runCatching {
             context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() }
-        }.getOrDefault(FALLBACK)
+        }.getOrNull()
+        return when {
+            cached != null && bundled != null ->
+                if (htmlVersion(bundled) > htmlVersion(cached)) bundled else cached
+            else -> cached ?: bundled ?: FALLBACK
+        }
     }
 
     /**
@@ -53,6 +69,11 @@ object HtmlSource {
             else conn.inputStream.bufferedReader().use { it.readText() }
         }.getOrNull()
         if (fresh != null && looksValid(fresh)) {
+            // Pages may lag a push: never cache/serve a page older than bundled.
+            val bundled = runCatching {
+                context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() }
+            }.getOrNull()
+            if (bundled != null && htmlVersion(bundled) > htmlVersion(fresh)) return bundled
             runCatching { cacheFile(context).writeText(fresh) }
             return fresh
         }

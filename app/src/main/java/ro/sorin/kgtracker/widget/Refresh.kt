@@ -78,7 +78,7 @@ object Refresher {
     private const val ISTORIC_MAX_AGE_MS = 12L * 60 * 60 * 1000
 
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 32
+    private const val LAYOUT_VERSION = 33
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -290,7 +290,7 @@ object Refresher {
                 }
                 val report = deliverSliced(context, manager, id, bitmap, plan, loading = loading)
                 Prefs.setRenderStatus(context,
-                    "$source · $what · ${report.describe()}" +
+                    "$source · range=${ViewRange.fromKey(Prefs.viewRange(context)).key} · $what · ${report.describe()}" +
                         " · widgeturi=${ids.size} id=$id")
                 if (!report.complete) {
                     // Last resort: one small bitmap in slice_0 (v2.1 size),

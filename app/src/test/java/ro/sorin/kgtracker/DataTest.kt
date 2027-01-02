@@ -202,6 +202,11 @@ class DataTest {
         assertTrue(!HtmlSource.looksValid(""))
     }
 
+    @Test fun htmlVersionMarker() {
+        assertEquals(214, HtmlSource.htmlVersion("<!-- KG_HTML_VERSION=214 -->"))
+        assertEquals(0, HtmlSource.htmlVersion("<html>old page, no marker</html>"))
+    }
+
     @Test fun bitmapSlicingKeepsEachTransactionSmall() {
         // v2.4: full-res render, horizontal slices, one Binder
         // transaction per slice. Every slice must stay in budget and

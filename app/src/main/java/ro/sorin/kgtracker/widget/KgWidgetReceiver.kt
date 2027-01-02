@@ -75,6 +75,7 @@ class KgWidgetReceiver : AppWidgetProvider() {
             // APK just updated: old RemoteViews parcel + new resource IDs
             // = dead/misrouted buttons until a full re-prime. Do it now.
             Refresher.schedulePeriodic(context)
+            HtmlSource.clearCache(context) // v2.14: stale page must not override bundled
             val pending = goAsync()
             scope.launch {
                 try {
