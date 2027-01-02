@@ -133,17 +133,22 @@ class DataTest {
     @Test fun tapZones() {
         val h = TapZones.HEADER_FRACTION / 2
         assertEquals(TapZones.Zone.DATE, TapZones.zoneAt(0.05f, h))
-        assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.55f, h))
-        assertEquals(TapZones.Zone.NEXT, TapZones.zoneAt(0.67f, h))
-        assertEquals(TapZones.Zone.REFRESH, TapZones.zoneAt(0.80f, h))
+        assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.475f, h))
+        assertEquals(TapZones.Zone.NEXT, TapZones.zoneAt(0.625f, h))
+        assertEquals(TapZones.Zone.REFRESH, TapZones.zoneAt(0.775f, h))
         assertEquals(TapZones.Zone.CLAUDE, TapZones.zoneAt(0.95f, h))
         // Below the header everything is body, even under the buttons.
         assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.05f, 0.5f))
         assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.95f, 0.99f))
         // Comutatorul 7 | 30 | tot: colțul din stânga sus al tabelului.
         assertEquals(TapZones.Zone.RANGE, TapZones.zoneAt(0.10f, 0.42f))
-        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.40f, 0.42f))
+        assertEquals(TapZones.Zone.RANGE, TapZones.zoneAt(0.44f, 0.34f))
+        assertEquals(TapZones.Zone.RANGE, TapZones.zoneAt(0.20f, 0.49f))
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.46f, 0.42f))
         assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.10f, 0.30f))
+        assertEquals(TapZones.Zone.BODY, TapZones.zoneAt(0.10f, 0.51f))
+        // Header hitbox extends below the visual header row.
+        assertEquals(TapZones.Zone.PREV, TapZones.zoneAt(0.475f, 0.14f))
     }
 
     @Test fun viewRangeCycles() {

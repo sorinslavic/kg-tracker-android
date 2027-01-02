@@ -62,10 +62,11 @@ Claude AI (logare mâncare/kg/somn) → Supabase → RPC widget_dump (45 zile br
   nativ aliniat la temă — altfel rostul de 1px dintre felii se vede ca o
   dungă. Randările goale/solide sunt respinse, imaginea bună anterioară e
   păstrată.
-- Zonele de tap (fracțiuni din lățimea widgetului, rândul de header):
-  dată/calendar [0, .48), `‹` [.48, .61), `›` [.61, .74), `↻` [.74, .87), `✳` [.87, 1];
-  comutatorul 7 | 30 | tot e în stânga, sub mese; restul deschide aplicația. Definite în `TapZones.kt`, sincronizate cu grila
-  header-ului din HTML. **Lecție:** zonele de tap trebuie să fie clase
+- Zonele de tap (v2.13, hitbox-uri native mult mai mari decât butoanele
+  vizuale): header pe 14,5% din înălțime, dată/calendar [0, .40), `‹` [.40, .55),
+  `›` [.55, .70), `↻` [.70, .85), `✳` [.85, 1]; comutatorul 7d/30d/tot x [0, .45),
+  y [33%, 50%); restul deschide aplicația. Definite în `TapZones.kt`,
+  sincronizate cu grila header-ului din HTML. **Lecție:** zonele de tap trebuie să fie clase
   suportate de RemoteViews (aici `TextView` gol) — un `View` simplu face
   launcherul să refuze tot widgetul („Couldn't add widget”).
 - Update din aplicație (v1.1): verifică GitHub Releases

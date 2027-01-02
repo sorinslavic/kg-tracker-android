@@ -2,25 +2,28 @@ package ro.sorin.kgtracker.widget
 
 /**
  * Invisible tap zones over the rendered HTML bitmap, as fractions of the
- * widget size. MUST stay in sync with the header grid in docs/index.html:
- * columns 48% / 13% / 13% / 13% / 13% (date, prev, next, refresh, claude), header row = 0.42fr of
- * (0.42 + 1 + 3 + 1 + 1)fr total.
+ * widget size. v2.13: native hitboxes are deliberately MUCH larger than the
+ * visual buttons (Sorin struggled to hit them) — header columns match the
+ * HTML grid 40% / 15% / 15% / 15% / 15% (date, prev, next, refresh, claude)
+ * but the native header row extends to 14.5% of widget height, well below
+ * the visual header (~9.5%), into the top kcal area. The range toggle
+ * hitbox is x [0, .45), y [33%, 50%) around the visual pill (centre ~43%).
+ * Weights in widget_layout.xml sum to 1000: 145 + 185 + 170 + 500.
  */
 object TapZones {
-    const val HEADER_FRACTION = 0.42f / 6.42f
+    const val HEADER_FRACTION = 145f / 1000f
 
     // Column boundaries (x fractions).
-    const val DATE_END = 0.48f
-    const val PREV_END = 0.61f
-    const val NEXT_END = 0.74f
-    const val REFRESH_END = 0.87f
-    // Claude: [0.87, 1.0]
+    const val DATE_END = 0.40f
+    const val PREV_END = 0.55f
+    const val NEXT_END = 0.70f
+    const val REFRESH_END = 0.85f
+    // Claude: [0.85, 1.0]
 
-    // Comutatorul 7 | 30 | tot (v2.11): colțul din stânga sus al tabelului, cu
-    // margine generoasă pentru deget. Sincron cu rândul de mijloc din widget_layout.xml.
-    const val RANGE_TOP = (42f + 184f) / 642f
-    const val RANGE_BOTTOM = (42f + 184f + 84f) / 642f
-    const val RANGE_END = 0.32f
+    // Comutatorul 7d/30d/tot: hitbox generos în jurul pill-ului vizual.
+    const val RANGE_TOP = 330f / 1000f
+    const val RANGE_BOTTOM = 500f / 1000f
+    const val RANGE_END = 0.45f
 
     enum class Zone { PREV, DATE, NEXT, REFRESH, CLAUDE, RANGE, BODY }
 

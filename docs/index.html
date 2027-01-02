@@ -12,9 +12,10 @@
   remaining + protein + segmented meal bar; bottom 7-day matrix (weight
   trend, kcal vs target, protein %, sleep clock faces, movement).
   Themes: dark = "4 Grafit", light = "6 Zăpadă" (exact CSS variables).
-  Tap zones (fractions of widget width, header): date/calendar [0,.48) ·
-  prev [.48,.61) · next [.61,.74) · refresh [.74,.87) · claude [.87,1].
-  Header row = 0.42fr of 6.42fr total. Sync: TapZones.kt.
+  Tap zones v2.13 (native hitboxes much larger than visuals): header
+  date [0,.40) · prev [.40,.55) · next [.55,.70) · refresh [.70,.85) ·
+  claude [.85,1], native header row 14.5% of height; range toggle
+  x [0,.45), y [33%,50%). Sync: TapZones.kt / widget_layout.xml.
 -->
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -41,7 +42,7 @@
   body { font-family: Roboto, "Segoe UI", system-ui, sans-serif; width:100vw; height:100vh; overflow:hidden; }
   #root {
     width:100%; height:100%; display:grid;
-    grid-template-rows: 0.42fr 1.95fr 4.05fr;
+    grid-template-rows: 0.62fr 1.85fr 4.05fr;
     gap:.45rem; padding:.5rem .65rem 0; border-radius:1.6rem; overflow:hidden; position:relative;
     background:var(--bg); color:var(--txt);
   }
@@ -50,14 +51,14 @@
   .gry { opacity:.4; }
 
   /* header — columns synced with TapZones.kt */
-  #hdr { display:grid; grid-template-columns:48% 13% 13% 13% 13%; align-items:center; }
-  .hbtn { justify-self:center; width:2.7rem; height:2.7rem; border-radius:50%;
+  #hdr { display:grid; grid-template-columns:40% 15% 15% 15% 15%; align-items:center; }
+  .hbtn { justify-self:center; width:3.3rem; height:3.3rem; border-radius:50%;
           display:flex; align-items:center; justify-content:center;
-          font-size:1.45rem; font-weight:800;
+          font-size:1.7rem; font-weight:800;
           background:var(--card); border:2px solid var(--track); color:var(--txt); }
   .hbtn.off { opacity:.28; }
   #datebox { padding-left:.2rem; min-width:0; }
-  #datelbl { font-size:1.32rem; font-weight:700; white-space:nowrap; }
+  #datelbl { font-size:1.18rem; font-weight:700; white-space:nowrap; }
   #ts { font-size:.92rem; color:var(--mut); white-space:nowrap; }
   #loadbar { position:absolute; top:0; left:0; height:.55rem; width:100%;
              background:var(--kg); border-radius:0 0 .3rem 0; display:none; z-index:5; }
@@ -124,15 +125,15 @@
   .pbar { width:1.18rem; min-height:.35rem; }
 
   /* comutator 7 | 30 | tot, în colțul tabelului; zona de tap e în TapZones.kt */
-  #dayhead { min-height:2.5rem; }
+  #dayhead { min-height:3.2rem; }
   /* v2.12: ONE big toggle button (tap cycles 7 -> 30 -> tot), not 3 small ones */
   #range { position:absolute; left:0; top:50%; transform:translateY(-50%);
-           height:2.35rem; min-width:6.4rem; padding:0 .8rem; border-radius:1.2rem;
+           height:3rem; min-width:7.8rem; padding:0 .9rem; border-radius:1.5rem;
            display:flex; align-items:center; justify-content:center; gap:.45rem;
            z-index:3; background:var(--txt); color:var(--card);
-           font-size:1.15rem; font-weight:900; white-space:nowrap;
+           font-size:1.3rem; font-weight:900; white-space:nowrap;
            box-shadow:0 2px 8px color-mix(in srgb, var(--txt) 30%, transparent); }
-  #range svg { width:1.45rem; height:1.45rem; flex:none; }
+  #range svg { width:1.75rem; height:1.75rem; flex:none; }
   /* vederile lungi: un singur grafic pe toată lățimea zilelor */
   .lchart { grid-column:2 / 9; align-self:stretch; min-height:0; position:relative; }
   .lchart svg { position:absolute; inset:0; width:100%; height:100%; display:block; }

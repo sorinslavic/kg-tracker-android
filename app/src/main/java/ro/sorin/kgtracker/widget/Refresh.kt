@@ -78,7 +78,7 @@ object Refresher {
     private const val ISTORIC_MAX_AGE_MS = 12L * 60 * 60 * 1000
 
     /** Bump when widget_layout.xml slice structure changes. */
-    private const val LAYOUT_VERSION = 31
+    private const val LAYOUT_VERSION = 32
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(
@@ -136,13 +136,21 @@ object Refresher {
      * Sorin sees the tap registered before any render/network. The
      * final (non-loading) delivery hides it again in [deliverSliced].
      */
+    /** v2.13: bar + dim + big spinner together, impossible to miss. */
+    private fun RemoteViews.setLoadingOverlay(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        setViewVisibility(R.id.zz_loading, v)
+        setViewVisibility(R.id.zz_dim, v)
+        setViewVisibility(R.id.zz_spinner, v)
+    }
+
     fun showLoading(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         for (id in widgetIds(context)) {
             runCatching {
                 manager.partiallyUpdateAppWidget(id,
                     RemoteViews(context.packageName, R.layout.widget_layout).apply {
-                        setViewVisibility(R.id.zz_loading, View.VISIBLE)
+                        setLoadingOverlay(true)
                     })
             }
         }
@@ -290,8 +298,7 @@ object Refresher {
                     val small = Bitmap.createScaledBitmap(bitmap, 449, 756, true)
                     runCatching {
                         manager.updateAppWidget(id, buildRemoteViews(context, id).apply {
-                            setViewVisibility(R.id.zz_loading,
-                                if (loading) View.VISIBLE else View.GONE)
+                            setLoadingOverlay(loading)
                             setViewVisibility(R.id.widget_placeholder, View.GONE)
                             setViewVisibility(R.id.slice_0, View.VISIBLE)
                             for (i in sliceIds.indices) {
@@ -386,8 +393,7 @@ object Refresher {
             repeat(2) { attempt ->
                 val r = runCatching {
                     val partial = RemoteViews(context.packageName, R.layout.widget_layout).apply {
-                        setViewVisibility(R.id.zz_loading,
-                            if (loading) View.VISIBLE else View.GONE)
+                        setLoadingOverlay(loading)
                         setViewVisibility(R.id.widget_placeholder, View.GONE)
                         setViewVisibility(sliceIds[i], View.VISIBLE)
                         sliceMargin(i, overlap)
@@ -412,8 +418,7 @@ object Refresher {
 
         val full = runCatching {
             manager.updateAppWidget(widgetId, buildRemoteViews(context, widgetId).apply {
-                setViewVisibility(R.id.zz_loading,
-                    if (loading) View.VISIBLE else View.GONE)
+                setLoadingOverlay(loading)
                 setViewVisibility(R.id.widget_placeholder, View.GONE)
                 setViewVisibility(R.id.slice_0, View.VISIBLE)
                 sliceMargin(0, overlap)

@@ -43,11 +43,29 @@
          launcher itself (a bitmap/CSS bar is a frozen frame). Shown
          synchronously on any tap, hidden by the final render delivery.
          ID zz_* sorts after zone_* so existing view IDs do not shift. -->
+    <!-- v2.13: loading MUCH more visible — dim overlay + big centre
+         spinner + thick top bar, shown synchronously on tap. Placed
+         before the tap zones so zones stay tappable on top. -->
+    <TextView
+        android:id="@+id/zz_dim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#59000000"
+        android:visibility="gone" />
+    <ProgressBar
+        android:id="@+id/zz_spinner"
+        style="?android:attr/progressBarStyleLarge"
+        android:layout_width="96dp"
+        android:layout_height="96dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateTint="#FFB03A"
+        android:visibility="gone" />
     <ProgressBar
         android:id="@+id/zz_loading"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="8dp"
+        android:layout_height="16dp"
         android:layout_gravity="top"
         android:indeterminate="true"
         android:indeterminateTint="#FFB03A"
@@ -60,44 +78,44 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="42"
+            android:layout_weight="145"
             android:orientation="horizontal">
             <TextView android:id="@+id/zone_date"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="48" />
+                android:layout_weight="40" />
             <TextView android:id="@+id/zone_prev"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="13" />
+                android:layout_weight="15" />
             <TextView android:id="@+id/zone_next"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="13" />
+                android:layout_weight="15" />
             <TextView android:id="@+id/zone_refresh"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="13" />
+                android:layout_weight="15" />
             <TextView android:id="@+id/zone_claude"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="13" />
+                android:layout_weight="15" />
         </LinearLayout>
         <TextView android:id="@+id/zone_body"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="184" />
-        <!-- Butonul mare 7d/30d/tot (v2.12, tap = ciclu). Fracțiile în TapZones.kt. -->
+            android:layout_weight="185" />
+        <!-- Butonul mare 7d/30d/tot (v2.13 hitbox uriaș: x 0-45%, y 33-50%). Fracțiile în TapZones.kt. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="84"
+            android:layout_weight="170"
             android:orientation="horizontal">
             <TextView android:id="@+id/zone_range"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="32" />
+                android:layout_weight="45" />
             <TextView android:id="@+id/zone_body_mid"
                 android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="68" />
+                android:layout_weight="55" />
         </LinearLayout>
         <TextView android:id="@+id/zone_body_low"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="332" />
+            android:layout_weight="500" />
     </LinearLayout>
 </FrameLayout>
